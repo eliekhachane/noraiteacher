@@ -1,5 +1,7 @@
 # Vercel deployment
 
+This project is deployed at **https://noraiteacher.vercel.app** from **https://github.com/eliekhachane/noraiteacher** (Vercel project `noraiteacher`, account `eliekhachanes-projects`).
+
 ## 1. GitHub
 
 ```powershell

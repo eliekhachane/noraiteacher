@@ -1,5 +1,7 @@
 # Lingua OS — AI English Teacher
 
+**Live:** <https://noraiteacher.vercel.app> · **Repository:** <https://github.com/eliekhachane/noraiteacher>
+
 A real, working AI-powered English teacher built as a single Next.js application. It runs locally on Windows at `http://localhost:3000` and deploys to Vercel. Voice conversation uses the OpenAI Realtime API over **WebRTC**, with your permanent API key kept entirely on the server.
 
 > **Priority status:** Phase 1 (local foundation) and Phase 2 (real-time voice conversation) are implemented and build-verified. Phases 3–5 are implemented as functional text-AI features. Phase 6 (deployment) is prepared but requires your GitHub/Vercel accounts. See [docs/ROADMAP.md](docs/ROADMAP.md).
