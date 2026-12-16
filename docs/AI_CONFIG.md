@@ -40,6 +40,18 @@ Input transcription language is set from the learner profile (`arabic` when nati
 - **Interrupt** sends `response.cancel`.
 - Daily speaking rate is applied in session config (`audio.output.speed`) when supported, with a fallback.
 
+## Local AI mode (no cloud key)
+
+When `OPENAI_API_KEY` is empty and `AI_PROVIDER=auto`, the app switches to a genuine local AI stack:
+
+- `POST /api/tutor` calls `OLLAMA_URL/api/chat` with `OLLAMA_MODEL` and JSON output instead of OpenAI.
+- Voice uses the browser's `SpeechRecognition` for input, the local tutor for the reply, and `speechSynthesis` for spoken output. Choose English or Arabic in the speaking room.
+- This works in Chrome/Edge; other browsers can still type. Audio is processed by the browser's speech service, so it is not fully offline.
+
+Install: `winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements` then `ollama pull qwen2.5:1.5b`. Restart the app; `/api/health` reports `"provider": "ollama"`.
+
+On Vercel, `AI_PROVIDER=openai` is set explicitly — serverless functions cannot reach a local Ollama instance. Add `OPENAI_API_KEY` in Vercel to enable cloud AI there.
+
 ## Text tutor (Responses API)
 
 `POST /api/tutor` uses strict JSON-schema output for seven tasks: `correct`, `vocabulary`, `extractVocabulary` (automatic word capture every few voice turns), `assess`, `explain`, `pronunciation`, `chat`. The same teacher instructions from `src/lib/prompts.ts` drive both voice and text, so behaviour stays consistent.

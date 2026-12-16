@@ -19,7 +19,17 @@ export const serverConfig = {
   dailyVoiceSessionLimit: Number(process.env.DAILY_VOICE_SESSION_LIMIT ?? 20),
   dailyTextRequestLimit: Number(process.env.DAILY_TEXT_REQUEST_LIMIT ?? 200),
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  // "auto" uses OpenAI when a key exists, otherwise the local Ollama model.
+  aiProvider: (process.env.AI_PROVIDER ?? "auto").toLowerCase(),
+  ollamaUrl: process.env.OLLAMA_URL ?? "http://127.0.0.1:11434",
+  ollamaModel: process.env.OLLAMA_MODEL ?? "qwen2.5:1.5b",
 };
+
+export function activeProvider(): "openai" | "ollama" {
+  if (serverConfig.aiProvider === "openai") return "openai";
+  if (serverConfig.aiProvider === "ollama") return "ollama";
+  return hasOpenAI() ? "openai" : "ollama";
+}
 
 export const hasOpenAI = () => serverConfig.openaiApiKey.length > 0;
 export const hasSupabase = () =>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowDownUp,
@@ -16,6 +16,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
+import { useLocalVoiceTeacher } from "@/hooks/useLocalVoiceTeacher";
 import {
   addVocabulary,
   appendMessage,
@@ -77,6 +78,18 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [engine, setEngine] = useState<"openai" | "ollama">("openai");
+  const [engineChecked, setEngineChecked] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/health")
+      .then((response) => response.json())
+      .then((data: { features?: { provider?: string } }) => {
+        if (data.features?.provider === "ollama") setEngine("ollama");
+      })
+      .catch(() => undefined)
+      .finally(() => setEngineChecked(true));
+  }, []);
 
   const onUserFinal = useCallback(async (text: string) => {
     const id = conversationIdRef.current;
@@ -134,7 +147,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     appendMessage(id, { id: uid(), role: "assistant", text, timestamp: Date.now(), scenario });
   }, [scenario]);
 
-  const voice = useVoiceTeacher(profile, {
+  const voiceCallbacks = {
     onUserFinal,
     onAssistantFinal,
     onSessionEnd: () => {
@@ -146,7 +159,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       }
       conversationIdRef.current = null;
     },
-  });
+  };
+
+  const cloudVoice = useVoiceTeacher(profile, voiceCallbacks);
+  const localVoice = useLocalVoiceTeacher(profile, voiceCallbacks);
+  const voice = engine === "ollama" ? localVoice : cloudVoice;
 
   const active = voice.status !== "idle" && voice.status !== "error";
 
@@ -204,6 +221,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             <div>
               <p className="text-base font-bold">Nora · AI English Teacher</p>
               <p className="text-xs text-muted">Available 24/7 · remembers your progress</p>
+              {engineChecked && (
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-brand">
+                  {engine === "ollama" ? "Local AI · no cloud key needed" : "OpenAI Realtime"}
+                </p>
+              )}
             </div>
           </div>
           <div
@@ -288,6 +310,27 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
           </select>
         </div>
 
+        {engine === "ollama" && (
+          <div className="relative mt-4">
+            <p className="label">Speech language</p>
+            <div className="flex gap-2">
+              {[
+                { code: "en-US", label: "English" },
+                { code: "ar-SA", label: "العربية" },
+              ].map((option) => (
+                <button
+                  key={option.code}
+                  className={cn("chip", localVoice.language === option.code && "!border-brand !text-brand")}
+                  onClick={() => localVoice.setLanguage(option.code)}
+                  disabled={active}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {(voice.userPartial || voice.assistantPartial) && (
           <div className="relative mt-5 space-y-3 rounded-2xl border border-border bg-surface2/60 p-4">
             {voice.userPartial && (
@@ -310,7 +353,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="font-semibold">Voice session could not start</p>
               <p className="mt-1 text-muted">{voice.error}</p>
               <p className="mt-2 text-xs text-muted">
-                Voice requires an <code className="rounded bg-surface px-1">OPENAI_API_KEY</code> on the server and microphone permission on HTTPS or localhost.
+                {engine === "ollama"
+                  ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
+                  : "Voice requires an OPENAI_API_KEY on the server and microphone permission on HTTPS or localhost."}
               </p>
             </div>
           </div>

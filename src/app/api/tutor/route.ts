@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { serverConfig, hasOpenAI } from "@/lib/config";
+import { serverConfig, hasOpenAI, activeProvider } from "@/lib/config";
 import { buildTextTutorPrompt } from "@/lib/prompts";
 import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_PROFILE, type LearnerProfile, type TranscriptMessage } from "@/lib/types";
@@ -125,11 +125,53 @@ function normalizeProfile(input: unknown): LearnerProfile {
   return { ...DEFAULT_PROFILE, ...candidate };
 }
 
+async function askOllama(
+  task: Task,
+  profile: LearnerProfile,
+  input: unknown,
+): Promise<Record<string, unknown>> {
+  const schema = JSON.stringify(SCHEMAS[task]);
+  const instructions = `${buildTextTutorPrompt(profile, taskInstructions(task))}
+
+Return ONLY a single JSON object that validates against this JSON Schema:
+${schema}
+
+Do not include markdown fences, commentary, or text before/after the JSON.`;
+  const response = await fetch(`${serverConfig.ollamaUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: serverConfig.ollamaModel,
+      stream: false,
+      format: "json",
+      options: { temperature: 0.3, num_predict: 1400 },
+      messages: [
+        { role: "system", content: instructions },
+        { role: "user", content: typeof input === "string" ? input : JSON.stringify(input) },
+      ],
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Local AI is unavailable (${response.status}). Install Ollama, run 'ollama pull ${serverConfig.ollamaModel}', then try again. ${detail.slice(0, 200)}`,
+    );
+  }
+  const data = (await response.json()) as { message?: { content?: string } };
+  const text = (data.message?.content ?? "").trim().replace(/^```(?:json)?|```$/g, "").trim();
+  if (!text) throw new Error("The local model returned an empty response.");
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
 async function askModel(
   task: Task,
   profile: LearnerProfile,
   input: unknown,
 ): Promise<Record<string, unknown>> {
+  if (activeProvider() === "ollama") return askOllama(task, profile, input);
+
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
@@ -181,7 +223,7 @@ export async function POST(request: NextRequest) {
     if (!Object.prototype.hasOwnProperty.call(SCHEMAS, task)) {
       return NextResponse.json({ error: "Unknown tutor task." }, { status: 400 });
     }
-    if (!hasOpenAI()) {
+    if (activeProvider() === "openai" && !hasOpenAI()) {
       return NextResponse.json(
         { error: "OPENAI_API_KEY is not configured. Add it to .env.local and restart the app.", code: "NOT_CONFIGURED" },
         { status: 503 },

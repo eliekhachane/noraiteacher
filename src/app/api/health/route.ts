@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasOpenAI, hasSupabase, serverConfig } from "@/lib/config";
+import { activeProvider, hasOpenAI, hasSupabase, serverConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,8 @@ export async function GET() {
     features: {
       openai: hasOpenAI(),
       supabase: hasSupabase(),
+      provider: activeProvider(),
+      ollamaModel: serverConfig.ollamaModel,
       voiceMode: serverConfig.voiceMode,
       realtimeModel: serverConfig.realtimeModel,
       liveModel: serverConfig.liveModel,

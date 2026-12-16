@@ -39,6 +39,22 @@ npm.cmd run start    # serve the production build
 npm.cmd run typecheck
 ```
 
+## Run without a cloud key (local AI)
+
+With `AI_PROVIDER=auto` and no `OPENAI_API_KEY`, the app automatically uses a real local AI path:
+
+- Text features: Ollama via `/api/tutor`
+- Voice: browser speech recognition + local AI replies + browser speech synthesis (Chrome/Edge)
+
+Install once:
+
+```powershell
+winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements
+ollama pull qwen2.5:1.5b
+```
+
+Then restart `npm.cmd run dev`. `/api/health` will report `"provider": "ollama"`. This is genuine local AI, not simulated responses. On Vercel, `AI_PROVIDER=openai` is set explicitly because serverless functions cannot reach your local Ollama.
+
 ## Configure credentials
 
 1. Copy `.env.example` → `.env.local`.
