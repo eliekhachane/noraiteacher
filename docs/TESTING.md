@@ -35,6 +35,19 @@ Routes produced by the build:
 | Dark mode toggle | ✅ |
 | Missing microphone permission now times out after 15 s with a clear error instead of hanging | ✅ |
 
+## Local AI (no cloud key) verification
+
+Environment: Ollama 0.40.22, model `qwen2.5:1.5b`.
+
+| Check | Result |
+| --- | --- |
+| `/api/health` reports `provider: "ollama"` | ✅ |
+| `/api/tutor` grammar correction returns a real corrected sentence, English + Arabic explanations | ✅ |
+| `/api/tutor` chat reply used by local voice returns a real answer | ✅ |
+| Speaking room shows "Local AI · no cloud key needed" and English/العربية toggle | ✅ |
+| Typed message in local voice mode reaches the model (duplicate-message bug found and fixed) | ✅ |
+| Browser mic permission is required; embedded headless browser denies it (expected — use Chrome/Edge normally) | ✅ |
+
 ## What was NOT tested here (requires your credentials)
 
 - Live OpenAI Realtime handshake and audio quality — no `OPENAI_API_KEY` was available in this environment.

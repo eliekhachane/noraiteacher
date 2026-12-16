@@ -450,13 +450,16 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               setNotice("Start the conversation first, then you can type as well.");
               return;
             }
-            appendMessage(conversationIdRef.current!, {
-              id: uid(),
-              role: "user",
-              text: textInput,
-              timestamp: Date.now(),
-              scenario,
-            });
+            // The local engine already reports typed messages through onUserFinal.
+            if (engine === "openai") {
+              appendMessage(conversationIdRef.current!, {
+                id: uid(),
+                role: "user",
+                text: textInput,
+                timestamp: Date.now(),
+                scenario,
+              });
+            }
             setTextInput("");
           }}
         >

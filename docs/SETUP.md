@@ -44,6 +44,16 @@ Restart the dev server after changing env vars.
 
 ## 4. Database
 
+### Local AI without an OpenAI key
+
+Ollama is installed on this machine. If `OPENAI_API_KEY` is empty, the app uses local AI automatically:
+
+```powershell
+ollama pull qwen2.5:1.5b
+```
+
+Then restart the dev server. `/api/health` should show `"provider": "ollama"`. Voice conversation then uses Chrome/Edge speech recognition, the local model for replies, and browser speech synthesis. The speaking room has an English/العربية language toggle in this mode.
+
 ### Option A — no database (simplest)
 
 Leave Supabase variables empty. All profile data, vocabulary, conversations, progress and usage are stored in browser `localStorage`. The app is fully usable offline for saved data and lessons.
