@@ -1,0 +1,436 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowDownUp,
+  Check,
+  Languages,
+  Loader2,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Repeat2,
+  Send,
+  Sparkles,
+  Volume2,
+} from "lucide-react";
+import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
+import {
+  addVocabulary,
+  appendMessage,
+  endConversation,
+  recordPractice,
+  recordVoiceSession,
+  startConversation,
+  updateMessage,
+  useStore,
+} from "@/lib/store";
+import { SCENARIOS, type Correction, type LearnerProfile } from "@/lib/types";
+import { cn, uid } from "@/lib/utils";
+
+const STATUS_LABEL: Record<VoiceStatus, string> = {
+  idle: "Ready when you are",
+  connecting: "Connecting to your teacher…",
+  connected: "Connected",
+  listening: "Listening — speak naturally",
+  thinking: "Nora is thinking…",
+  speaking: "Nora is speaking",
+  ending: "Ending session…",
+  error: "Connection problem",
+};
+
+function Waveform({ level, status }: { level: number; status: VoiceStatus }) {
+  const active = status === "listening" || status === "speaking";
+  const bars = Array.from({ length: 32 }, (_, index) => {
+    const base = 0.18 + Math.abs(Math.sin(index * 1.7)) * 0.45;
+    const energy = active ? 0.25 + level * 0.9 : 0.1;
+    return Math.min(1, base * energy + 0.08);
+  });
+  return (
+    <div className="flex h-28 items-center justify-center gap-[3px]" aria-hidden>
+      {bars.map((height, index) => (
+        <div
+          key={index}
+          className={cn("w-[3px] rounded-full sm:w-[4px]", active && "wave-bar")}
+          style={{
+            height: `${Math.max(6, height * 100)}%`,
+            background:
+              status === "speaking"
+                ? "linear-gradient(to top, var(--cyan), var(--brand))"
+                : "linear-gradient(to top, var(--brand), var(--cyan))",
+            animationDelay: `${index * 45}ms`,
+            opacity: active ? 0.65 + height * 0.35 : 0.35,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
+  const state = useStore();
+  const conversationIdRef = useRef<string | null>(null);
+  const startedAtRef = useRef<number>(0);
+  const [scenario, setScenario] = useState(profile.scenarios[0] ?? "everyday");
+  const [textInput, setTextInput] = useState("");
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const onUserFinal = useCallback(async (text: string) => {
+    const id = conversationIdRef.current;
+    if (!id) return;
+    appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
+    setCorrecting(text);
+    try {
+      const response = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "correct", profile, input: text }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as {
+        result?: { corrections?: Correction[]; naturalAlternative?: string; tipAr?: string };
+      };
+      const corrections = data.result?.corrections ?? [];
+      if (corrections.length === 0) return;
+      // Attach corrections to the newest matching user message.
+      const current = state.conversations.find((item) => item.id === id);
+      const message = current?.messages.findLast((item) => item.role === "user" && item.text === text);
+      if (message) {
+        updateMessage(id, message.id, {
+          corrections,
+          translationAr: data.result?.tipAr,
+        });
+      }
+
+      // Every few turns, save useful vocabulary from the conversation automatically.
+      const conversation = state.conversations.find((item) => item.id === id);
+      const userTurns = conversation?.messages.filter((item) => item.role === "user").length ?? 0;
+      if (userTurns > 0 && userTurns % 4 === 0) {
+        const samples = conversation?.messages.slice(-8).map((item) => item.text) ?? [];
+        void fetch("/api/tutor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: "extractVocabulary", profile, input: samples }),
+        })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data: { result?: { items?: Array<Parameters<typeof addVocabulary>[0]> } } | null) => {
+            data?.result?.items?.forEach((item) => addVocabulary(item));
+          })
+          .catch(() => undefined);
+      }
+    } catch {
+      /* Corrections are an enhancement; never break the conversation. */
+    } finally {
+      setCorrecting(null);
+    }
+  }, [profile, scenario, state.conversations]);
+
+  const onAssistantFinal = useCallback((text: string) => {
+    const id = conversationIdRef.current;
+    if (!id) return;
+    appendMessage(id, { id: uid(), role: "assistant", text, timestamp: Date.now(), scenario });
+  }, [scenario]);
+
+  const voice = useVoiceTeacher(profile, {
+    onUserFinal,
+    onAssistantFinal,
+    onSessionEnd: () => {
+      const id = conversationIdRef.current;
+      if (id) {
+        endConversation(id);
+        const minutes = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 60000));
+        recordPractice(minutes, 1, 0);
+      }
+      conversationIdRef.current = null;
+    },
+  });
+
+  const active = voice.status !== "idle" && voice.status !== "error";
+
+  async function handleStart() {
+    setNotice(null);
+    const id = startConversation(scenario);
+    conversationIdRef.current = id;
+    startedAtRef.current = Date.now();
+    recordVoiceSession();
+    await voice.start();
+    if (voice.status === "error") {
+      endConversation(id);
+      conversationIdRef.current = null;
+    }
+  }
+
+  function handleStop() {
+    void voice.stop();
+  }
+
+  async function explainArabic(messageId: string, text: string) {
+    if (arabicByMessage[messageId]) return;
+    try {
+      const response = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "explain", profile, input: text }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { result?: { answerAr?: string } };
+      if (data.result?.answerAr) {
+        setArabicByMessage((previous) => ({ ...previous, [messageId]: data.result!.answerAr! }));
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const messages = conversationIdRef.current
+    ? state.conversations.find((item) => item.id === conversationIdRef.current)?.messages ?? []
+    : [];
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
+      {/* Voice stage */}
+      <section className="card relative overflow-hidden p-6 sm:p-8">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-brand/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-cyanx/10 blur-3xl" />
+
+        <div className="relative flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand to-cyanx text-white shadow-lg">
+              <Sparkles size={22} />
+            </div>
+            <div>
+              <p className="text-base font-bold">Nora · AI English Teacher</p>
+              <p className="text-xs text-muted">Available 24/7 · remembers your progress</p>
+            </div>
+          </div>
+          <div
+            className={cn(
+              "chip",
+              voice.status === "listening" && "!border-success/40 !text-success",
+              voice.status === "speaking" && "!border-cyanx/40 !text-cyanx",
+            )}
+          >
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                active ? "bg-success" : "bg-muted",
+                active && "animate-pulse",
+              )}
+            />
+            {STATUS_LABEL[voice.status]}
+          </div>
+        </div>
+
+        <div className="relative mt-4">
+          <Waveform level={voice.micLevel} status={voice.status} />
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            {voice.status === "connecting" && (
+              <Loader2 className="animate-spin text-brand" size={30} />
+            )}
+          </div>
+        </div>
+
+        <div className="relative flex flex-col items-center gap-3">
+          <button
+            type="button"
+            onClick={active ? handleStop : handleStart}
+            disabled={voice.status === "connecting" || voice.status === "ending"}
+            className={cn(
+              "relative grid h-24 w-24 place-items-center rounded-full text-white shadow-2xl transition",
+              active
+                ? "bg-gradient-to-br from-accent to-rose-500 hover:brightness-110"
+                : "bg-gradient-to-br from-brand to-cyanx hover:brightness-110",
+              "disabled:opacity-50",
+            )}
+            aria-label={active ? "End conversation" : "Start conversation"}
+          >
+            {active && voice.status !== "ending" && (
+              <span className="animate-ripple absolute inset-0 rounded-full border-2 border-white/40" />
+            )}
+            {active ? <PhoneOff size={32} /> : <Mic size={36} />}
+          </button>
+          <p className="text-xs text-muted">
+            {active ? "Tap to end the conversation" : "Tap the microphone and just start talking"}
+          </p>
+        </div>
+
+        {active && (
+          <div className="relative mt-6 flex flex-wrap justify-center gap-2">
+            <button className="btn btn-ghost" onClick={voice.interrupt}>
+              <ArrowDownUp size={16} /> Interrupt
+            </button>
+            <button className="btn btn-ghost" onClick={voice.repeat}>
+              <Repeat2 size={16} /> Repeat
+            </button>
+            <button className="btn btn-ghost" onClick={handleStop}>
+              <PhoneOff size={16} /> Stop
+            </button>
+          </div>
+        )}
+
+        <div className="relative mt-6">
+          <label className="label" htmlFor="scenario">Conversation scenario</label>
+          <select
+            id="scenario"
+            className="input"
+            value={scenario}
+            onChange={(event) => setScenario(event.target.value)}
+            disabled={active}
+          >
+            {SCENARIOS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label} · {item.labelAr}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(voice.userPartial || voice.assistantPartial) && (
+          <div className="relative mt-5 space-y-3 rounded-2xl border border-border bg-surface2/60 p-4">
+            {voice.userPartial && (
+              <p className="text-sm">
+                <span className="font-bold text-brand">You:</span> {voice.userPartial}
+              </p>
+            )}
+            {voice.assistantPartial && (
+              <p className="text-sm">
+                <span className="font-bold text-cyanx">Nora:</span> {voice.assistantPartial}
+              </p>
+            )}
+          </div>
+        )}
+
+        {voice.error && (
+          <div className="relative mt-5 flex gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
+            <AlertCircle size={18} className="shrink-0 text-accent" />
+            <div>
+              <p className="font-semibold">Voice session could not start</p>
+              <p className="mt-1 text-muted">{voice.error}</p>
+              <p className="mt-2 text-xs text-muted">
+                Voice requires an <code className="rounded bg-surface px-1">OPENAI_API_KEY</code> on the server and microphone permission on HTTPS or localhost.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {notice && (
+          <div className="relative mt-4 rounded-2xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+            {notice}
+            <button className="ml-3 underline" onClick={() => setNotice(null)}>dismiss</button>
+          </div>
+        )}
+      </section>
+
+      {/* Transcript */}
+      <section className="card flex min-h-[520px] flex-col p-5 sm:p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold">Live transcript</h2>
+            <p className="text-xs text-muted">Saved to your learning history</p>
+          </div>
+          <Volume2 size={18} className="text-muted" />
+        </div>
+
+        <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1" style={{ maxHeight: "60vh" }}>
+          {messages.length === 0 && !active && (
+            <div className="grid h-full place-items-center text-center">
+              <div>
+                <MicOff size={28} className="mx-auto text-muted" />
+                <p className="mt-3 text-sm font-medium">No conversation yet</p>
+                <p className="mt-1 text-xs text-muted">Your words and Nora&apos;s replies appear here.</p>
+              </div>
+            </div>
+          )}
+          {messages.map((message) => (
+            <div
+              key={message.id}
+              className={cn(
+                "rounded-2xl border p-3 text-sm",
+                message.role === "user"
+                  ? "ml-8 border-brand/25 bg-brand/10"
+                  : "mr-8 border-cyanx/25 bg-cyanx/10",
+              )}
+            >
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                {message.role === "user" ? "You" : "Nora"}
+              </p>
+              <p className="leading-relaxed">{message.text}</p>
+
+              {message.corrections && message.corrections.length > 0 && (
+                <div className="mt-3 space-y-2 rounded-xl border border-warning/25 bg-warning/10 p-3">
+                  {message.corrections.map((correction, index) => (
+                    <div key={index} className="text-xs">
+                      <p className="line-through text-muted">{correction.original}</p>
+                      <p className="font-semibold text-success">→ {correction.corrected}</p>
+                      <p className="mt-0.5 text-muted">{correction.explanationEn}</p>
+                      {correction.explanationAr && (
+                        <p className="mt-0.5 text-muted" dir="rtl">{correction.explanationAr}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {message.role === "assistant" && (
+                <div className="mt-2">
+                  {arabicByMessage[message.id] ? (
+                    <p className="text-xs text-muted" dir="rtl">{arabicByMessage[message.id]}</p>
+                  ) : (
+                    <button
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand"
+                      onClick={() => void explainArabic(message.id, message.text)}
+                    >
+                      <Languages size={13} /> Arabic explanation
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+          {correcting && (
+            <p className="flex items-center gap-2 text-xs text-muted">
+              <Loader2 size={13} className="animate-spin" /> Checking your grammar…
+            </p>
+          )}
+        </div>
+
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!voice.sendText(textInput)) {
+              setNotice("Start the conversation first, then you can type as well.");
+              return;
+            }
+            appendMessage(conversationIdRef.current!, {
+              id: uid(),
+              role: "user",
+              text: textInput,
+              timestamp: Date.now(),
+              scenario,
+            });
+            setTextInput("");
+          }}
+        >
+          <input
+            className="input"
+            placeholder="Or type a message…"
+            value={textInput}
+            onChange={(event) => setTextInput(event.target.value)}
+          />
+          <button className="btn btn-primary !px-3" type="submit" aria-label="Send text message">
+            <Send size={16} />
+          </button>
+        </form>
+        {state.profile.correctionMode === "gentle" && (
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-muted">
+            <Check size={12} /> Gentle correction mode is active.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

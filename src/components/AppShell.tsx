@@ -1,0 +1,171 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  AudioLines,
+  BookOpen,
+  ChevronRight,
+  Flame,
+  Headphones,
+  History,
+  LayoutDashboard,
+  Library,
+  Menu,
+  MessagesSquare,
+  Mic,
+  Settings,
+  Sparkles,
+  TrendingUp,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import { ThemeToggle } from "./ThemeToggle";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { todayKey } from "@/lib/utils";
+
+const NAV = [
+  {
+    heading: "Practice",
+    items: [
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/speak", label: "AI Speaking", icon: Mic, highlight: true },
+      { href: "/practice", label: "Conversations", icon: MessagesSquare },
+      { href: "/grammar", label: "Grammar", icon: BookOpen },
+      { href: "/vocabulary", label: "Vocabulary", icon: Library },
+      { href: "/pronunciation", label: "Pronunciation", icon: AudioLines },
+      { href: "/listening", label: "Listening", icon: Headphones },
+    ],
+  },
+  {
+    heading: "Insights",
+    items: [
+      { href: "/progress", label: "My Progress", icon: TrendingUp },
+      { href: "/history", label: "Learning History", icon: History },
+    ],
+  },
+  {
+    heading: "System",
+    items: [{ href: "/settings", label: "Settings", icon: Settings }],
+  },
+];
+
+function streakDays(dates: string[]): number {
+  const unique = new Set(dates);
+  let streak = 0;
+  const cursor = new Date();
+  for (;;) {
+    if (!unique.has(todayKey(cursor))) break;
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const state = useStore();
+  const streak = streakDays(state.progress.map((item) => item.date));
+  const current = NAV.flatMap((group) => group.items).find((item) => item.href === pathname);
+
+  const sidebar = (
+    <div className="flex h-full flex-col gap-6 p-4">
+      <Link href="/dashboard" className="flex items-center gap-3 px-2 pt-2" onClick={() => setMenuOpen(false)}>
+        <div className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-brand to-cyanx text-white shadow-lg">
+          <Sparkles size={22} />
+        </div>
+        <div>
+          <p className="text-base font-extrabold tracking-tight">Lingua OS</p>
+          <p className="text-[11px] text-muted">AI English Teacher</p>
+        </div>
+      </Link>
+
+      <nav className="flex-1 space-y-6 overflow-y-auto pr-1">
+        {NAV.map((group) => (
+          <div key={group.heading}>
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-muted">
+              {group.heading}
+            </p>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const active = pathname === item.href;
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    className={cn(
+                      "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                      active
+                        ? "bg-gradient-to-r from-brand/18 to-cyanx/10 text-foreground shadow-inner"
+                        : "text-muted hover:bg-surface2 hover:text-foreground",
+                    )}
+                  >
+                    <Icon size={18} className={active ? "text-brand" : ""} />
+                    <span className="flex-1">{item.label}</span>
+                    {item.highlight && (
+                      <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-bold text-brand">
+                        LIVE
+                      </span>
+                    )}
+                    {active && <ChevronRight size={14} className="text-brand" />}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      <Link
+        href="/speak"
+        onClick={() => setMenuOpen(false)}
+        className="btn btn-primary w-full"
+      >
+        <Mic size={17} /> Start speaking
+      </Link>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-surface lg:block">
+        {sidebar}
+      </aside>
+
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            aria-label="Close menu"
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 w-72 border-r border-border bg-surface">
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur-xl sm:px-6">
+          <button className="btn btn-ghost h-10 w-10 !px-0 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Menu size={19} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold sm:text-base">{current?.label ?? "Lingua OS"}</p>
+            <p className="hidden text-[11px] text-muted sm:block">Your personal English fluency lab</p>
+          </div>
+          <div className="chip hidden sm:inline-flex">
+            <Flame size={14} className="text-warning" /> {streak} day streak
+          </div>
+          <div className="chip">{state.profile.level}</div>
+          <ThemeToggle />
+        </header>
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+      </div>
+    </div>
+  );
+}
