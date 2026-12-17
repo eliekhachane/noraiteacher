@@ -19,7 +19,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ThemeToggle } from "./ThemeToggle";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -66,7 +66,21 @@ function streakDays(dates: string[]): number {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [modelProgress, setModelProgress] = useState<{ text: string; progress: number } | null>(null);
   const state = useStore();
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ text: string; progress: number }>).detail;
+      if (!detail || detail.progress >= 1) {
+        setModelProgress(null);
+        return;
+      }
+      setModelProgress(detail);
+    };
+    window.addEventListener("ai-model-progress", handler);
+    return () => window.removeEventListener("ai-model-progress", handler);
+  }, []);
   const streak = streakDays(state.progress.map((item) => item.date));
   const current = NAV.flatMap((group) => group.items).find((item) => item.href === pathname);
 
@@ -165,6 +179,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <ThemeToggle />
         </header>
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        {modelProgress && (
+          <div className="fixed bottom-5 left-1/2 z-40 w-[min(92vw,30rem)] -translate-x-1/2 rounded-2xl border border-brand/30 bg-surface p-4 shadow-2xl">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>Loading your in-browser AI teacher…</span>
+              <span>{Math.round(modelProgress.progress * 100)}%</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface2">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-brand to-cyanx transition-all"
+                style={{ width: `${Math.max(3, modelProgress.progress * 100)}%` }}
+              />
+            </div>
+            <p className="mt-2 truncate text-[10px] text-muted">{modelProgress.text}</p>
+          </div>
+        )}
       </div>
     </div>
   );

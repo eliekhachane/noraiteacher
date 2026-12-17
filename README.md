@@ -39,6 +39,13 @@ npm.cmd run start    # serve the production build
 npm.cmd run typecheck
 ```
 
+## No-key options
+
+Two real AI paths work without an OpenAI key:
+
+- **In-browser AI (`AI_PROVIDER=browser`, used by the hosted app):** WebLLM runs an open model (Qwen2.5-0.5B) in Chrome/Edge with WebGPU. Nothing is sent to an AI server. The model downloads once and is cached. If WebGPU is unavailable, the app falls back to the personal key in Settings or shows a clear message.
+- **Local Ollama (`AI_PROVIDER=auto` and no key, used locally):** see below.
+
 ## Run without a cloud key (local AI)
 
 With `AI_PROVIDER=auto` and no `OPENAI_API_KEY`, the app automatically uses a real local AI path:

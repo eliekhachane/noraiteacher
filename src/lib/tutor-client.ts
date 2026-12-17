@@ -27,22 +27,46 @@ function sanitize(task: TutorTask, input: unknown): unknown {
     .slice(-40);
 }
 
-/** Single entry point used by every UI feature. Routes to browser, Ollama or OpenAI. */
-export async function askTutor(
+async function serverTutor(
   task: TutorTask,
   profile: LearnerProfile,
   input: unknown,
 ): Promise<Record<string, unknown>> {
-  const provider = await getProvider();
-  if (provider === "browser") return browserTutor(task, profile, sanitize(task, input));
-
   const response = await fetch("/api/tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task, profile, input: sanitize(task, input) }),
+    body: JSON.stringify({ task, profile, input }),
   });
   const data = (await response.json()) as { result?: Record<string, unknown>; error?: string };
   if (!response.ok) throw new Error(data.error ?? "AI tutor unavailable");
   if (!data.result) throw new Error("The AI tutor returned no result.");
   return data.result;
+}
+
+/** Single entry point for every UI feature: browser AI, Ollama, or OpenAI. */
+export async function askTutor(
+  task: TutorTask,
+  profile: LearnerProfile,
+  input: unknown,
+): Promise<Record<string, unknown>> {
+  const safeInput = sanitize(task, input);
+  const provider = await getProvider();
+
+  if (provider === "browser") {
+    try {
+      return await browserTutor(task, profile, safeInput);
+    } catch (browserError) {
+      // WebGPU may be unavailable or out of memory. Use the personal key if set.
+      try {
+        return await serverTutor(task, profile, safeInput);
+      } catch {
+        const detail = browserError instanceof Error ? browserError.message : String(browserError);
+        throw new Error(
+          `In-browser AI could not run (${detail}). Use Chrome/Edge with WebGPU, or add an OpenAI key in Settings.`,
+        );
+      }
+    }
+  }
+
+  return serverTutor(task, profile, safeInput);
 }

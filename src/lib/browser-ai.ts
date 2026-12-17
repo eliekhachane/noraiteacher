@@ -4,16 +4,13 @@ import { buildTextTutorPrompt } from "./prompts";
 import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "./tutor-tasks";
 import type { LearnerProfile } from "./types";
 
-export const DEFAULT_BROWSER_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+// q4f32 avoids the shader-f16 requirement, so it works on far more GPUs.
+export const DEFAULT_BROWSER_MODEL = "Qwen2.5-0.5B-Instruct-q4f32_1-MLC";
 
 type Engine = {
-  chat: {
-    completions: {
-      create: (options: Record<string, unknown>) => Promise<{
-        choices?: Array<{ message?: { content?: string } }>;
-      }>;
-    };
-  };
+  chatCompletion: (request: Record<string, unknown>) => Promise<{
+    choices?: Array<{ message?: { content?: string } }>;
+  }>;
 };
 
 let enginePromise: Promise<Engine> | null = null;
@@ -37,7 +34,12 @@ export async function loadBrowserEngine(
     const webllm = await import("@mlc-ai/web-llm");
     const engine = (await webllm.CreateMLCEngine(model, {
       initProgressCallback: (report: { text?: string; progress?: number }) => {
-        onProgress?.(report.text ?? "Loading AI model…", report.progress ?? 0);
+        const text = report.text ?? "Loading AI model…";
+        const progress = report.progress ?? 0;
+        onProgress?.(text, progress);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("ai-model-progress", { detail: { text, progress } }));
+        }
       },
     })) as unknown as Engine;
     return engine;
@@ -74,14 +76,17 @@ ${JSON.stringify(TUTOR_SCHEMAS[task])}
 
 No markdown, no commentary, JSON only.`;
 
-  const result = await engine.chat.completions.create({
+  const result = await engine.chatCompletion({
     messages: [
       { role: "system", content: instructions },
       { role: "user", content: typeof input === "string" ? input : JSON.stringify(input) },
     ],
     temperature: 0.3,
     max_tokens: 1200,
-    response_format: { type: "json_object" },
+    response_format: {
+      type: "json_object",
+      schema: JSON.stringify(TUTOR_SCHEMAS[task]),
+    },
   });
 
   const text = cleanJson(result.choices?.[0]?.message?.content ?? "");
