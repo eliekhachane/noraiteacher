@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { serverConfig, hasOpenAI, activeProvider } from "@/lib/config";
+import { serverConfig, activeProvider, resolveOpenAIKey } from "@/lib/config";
 import { buildTextTutorPrompt } from "@/lib/prompts";
 import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_PROFILE, type LearnerProfile, type TranscriptMessage } from "@/lib/types";
@@ -169,13 +169,14 @@ async function askModel(
   task: Task,
   profile: LearnerProfile,
   input: unknown,
+  apiKey: string,
 ): Promise<Record<string, unknown>> {
   if (activeProvider() === "ollama") return askOllama(task, profile, input);
 
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${serverConfig.openaiApiKey}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -223,9 +224,10 @@ export async function POST(request: NextRequest) {
     if (!Object.prototype.hasOwnProperty.call(SCHEMAS, task)) {
       return NextResponse.json({ error: "Unknown tutor task." }, { status: 400 });
     }
-    if (activeProvider() === "openai" && !hasOpenAI()) {
+    const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
+    if (activeProvider() === "openai" && !apiKey) {
       return NextResponse.json(
-        { error: "OPENAI_API_KEY is not configured. Add it to .env.local and restart the app.", code: "NOT_CONFIGURED" },
+        { error: "No OpenAI key is configured. Add it in Settings → AI key, or set OPENAI_API_KEY on the server.", code: "NOT_CONFIGURED" },
         { status: 503 },
       );
     }
@@ -246,7 +248,7 @@ export async function POST(request: NextRequest) {
     const profile = normalizeProfile(body.profile);
     const input =
       task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
-    const result = await askModel(task, profile, input);
+    const result = await askModel(task, profile, input, apiKey);
 
     if (user) {
       try {

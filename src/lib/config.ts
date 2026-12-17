@@ -25,6 +25,13 @@ export const serverConfig = {
   ollamaModel: process.env.OLLAMA_MODEL ?? "qwen2.5:1.5b",
 };
 
+/** Server key, or a browser-provided key for personal (BYOK) use. */
+export function resolveOpenAIKey(fromCookie?: string): string {
+  const candidate = fromCookie?.trim() ?? "";
+  if (candidate.startsWith("sk-") && candidate.length < 300) return candidate;
+  return serverConfig.openaiApiKey;
+}
+
 export function activeProvider(): "openai" | "ollama" {
   if (serverConfig.aiProvider === "openai") return "openai";
   if (serverConfig.aiProvider === "ollama") return "ollama";

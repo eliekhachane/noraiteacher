@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { activeProvider, hasOpenAI, hasSupabase, serverConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const cookieKey = (request.cookies.get("aiet_key")?.value ?? "").trim();
+  const hasBrowserKey = cookieKey.startsWith("sk-") && cookieKey.length < 300;
   return NextResponse.json({
     status: "ok",
     version: "1.0.0",
     features: {
-      openai: hasOpenAI(),
+      openai: hasOpenAI() || hasBrowserKey,
+      serverKey: hasOpenAI(),
+      browserKey: hasBrowserKey,
       supabase: hasSupabase(),
       provider: activeProvider(),
       ollamaModel: serverConfig.ollamaModel,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, Database, Download, LogIn, LogOut, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Database, Download, KeyRound, LogIn, LogOut, Settings2, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { clearAll, getState, saveProfile, useStore } from "@/lib/store";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -13,8 +13,35 @@ export default function SettingsPage() {
   const { profile } = useStore();
   const [saved, setSaved] = useState(false);
   const [form, setForm] = useState(profile);
+  const [keyInput, setKeyInput] = useState("");
+  const [hasBrowserKey, setHasBrowserKey] = useState(false);
+  const [keyMessage, setKeyMessage] = useState<string | null>(null);
 
   useEffect(() => setForm(profile), [profile]);
+  useEffect(() => {
+    setHasBrowserKey(Boolean(localStorage.getItem("aiet:openaiKey")));
+  }, []);
+
+  function saveBrowserKey() {
+    const key = keyInput.trim();
+    if (!key.startsWith("sk-") || key.length < 20) {
+      setKeyMessage("That does not look like an OpenAI key (it should start with sk-).");
+      return;
+    }
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `aiet_key=${encodeURIComponent(key)}; Path=/; Max-Age=31536000; SameSite=Strict${secure}`;
+    localStorage.setItem("aiet:openaiKey", key);
+    setHasBrowserKey(true);
+    setKeyInput("");
+    setKeyMessage("Saved in this browser. Voice and AI features are now active.");
+  }
+
+  function clearBrowserKey() {
+    document.cookie = "aiet_key=; Path=/; Max-Age=0; SameSite=Strict";
+    localStorage.removeItem("aiet:openaiKey");
+    setHasBrowserKey(false);
+    setKeyMessage("Key removed from this browser.");
+  }
 
   function submit() {
     saveProfile(form);
@@ -157,6 +184,39 @@ export default function SettingsPage() {
                 <Trash2 size={15} /> Clear data
               </button>
             </div>
+          </section>
+
+          <section className="card p-6">
+            <h2 className="flex items-center gap-2 text-base font-bold">
+              <KeyRound size={18} className="text-brand" /> AI key (personal device)
+            </h2>
+            <p className="mt-2 text-xs text-muted">
+              On the hosted app you can paste your own OpenAI key here. It is stored only in this browser and sent to our server over HTTPS — no redeploy needed.
+            </p>
+            {hasBrowserKey ? (
+              <div className="mt-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-success">
+                  <Check size={15} /> Key saved in this browser
+                </p>
+                <button className="btn btn-danger mt-3" onClick={clearBrowserKey}>Remove key</button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2">
+                <input
+                  className="input"
+                  type="password"
+                  placeholder="sk-proj-…"
+                  value={keyInput}
+                  onChange={(event) => setKeyInput(event.target.value)}
+                  autoComplete="off"
+                />
+                <button className="btn btn-primary w-full" onClick={saveBrowserKey}>Save AI key</button>
+              </div>
+            )}
+            {keyMessage && <p className="mt-2 text-xs text-muted">{keyMessage}</p>}
+            <p className="mt-3 text-[11px] text-muted">
+              Prefer server-side setup? Add <code>OPENAI_API_KEY</code> to Vercel environment variables instead.
+            </p>
           </section>
 
           <section className="card p-6">

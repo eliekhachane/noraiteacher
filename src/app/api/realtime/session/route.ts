@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
-import { serverConfig, hasOpenAI } from "@/lib/config";
+import { serverConfig, resolveOpenAIKey } from "@/lib/config";
 import { buildTeacherInstructions } from "@/lib/prompts";
 import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_PROFILE, type LearnerProfile } from "@/lib/types";
@@ -91,17 +91,17 @@ function buildLiveSession(profile: LearnerProfile) {
   };
 }
 
-function sessionHeaders(safety: string, accept?: string) {
+function sessionHeaders(safety: string, apiKey: string, accept?: string) {
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${serverConfig.openaiApiKey}`,
+    Authorization: `Bearer ${apiKey}`,
     "OpenAI-Safety-Identifier": safety,
   };
   if (accept) headers.Accept = accept;
   return headers;
 }
 
-async function createRealtimeCall(sdp: string, profile: LearnerProfile, safety: string) {
-  const headers = sessionHeaders(safety, "application/sdp");
+async function createRealtimeCall(sdp: string, profile: LearnerProfile, safety: string, apiKey: string) {
+  const headers = sessionHeaders(safety, apiKey, "application/sdp");
   const attempt = async (includeSpeed: boolean, includeTranscription: boolean) => {
     const form = new FormData();
     form.set("sdp", new Blob([sdp], { type: "application/sdp" }), "offer.sdp");
@@ -134,8 +134,8 @@ async function createRealtimeCall(sdp: string, profile: LearnerProfile, safety: 
   return NextResponse.json({ sdp: answer, mode: "realtime", provider: "openai" });
 }
 
-async function createLiveSession(sdp: string, profile: LearnerProfile, safety: string) {
-  const headers = sessionHeaders(safety, "application/json");
+async function createLiveSession(sdp: string, profile: LearnerProfile, safety: string, apiKey: string) {
+  const headers = sessionHeaders(safety, apiKey, "application/json");
   headers["Content-Type"] = "application/json";
   const attempt = async (includeTranscription: boolean) => {
     const session = buildLiveSession(profile);
@@ -177,10 +177,11 @@ export async function POST(request: NextRequest) {
     if (typeof body.sdp !== "string" || !body.sdp.trim() || Buffer.byteLength(body.sdp) > MAX_SDP_BYTES) {
       return NextResponse.json({ error: "A valid SDP offer is required." }, { status: 400 });
     }
-    if (!hasOpenAI()) {
+    const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
+    if (!apiKey) {
       return NextResponse.json(
         {
-          error: "OPENAI_API_KEY is not configured on the server. Add it to .env.local and restart the app.",
+          error: "No OpenAI key is configured. Add OPENAI_API_KEY on the server, or paste your key in Settings → AI key.",
           code: "NOT_CONFIGURED",
         },
         { status: 503 },
@@ -195,8 +196,8 @@ export async function POST(request: NextRequest) {
     const safety = safetyId(user?.id, request.headers.get("x-forwarded-for") ?? undefined);
     const result =
       serverConfig.voiceMode === "live"
-        ? await createLiveSession(body.sdp, profile, safety)
-        : await createRealtimeCall(body.sdp, profile, safety);
+        ? await createLiveSession(body.sdp, profile, safety, apiKey)
+        : await createRealtimeCall(body.sdp, profile, safety, apiKey);
 
     // Best-effort usage logging (never block the voice session on DB errors).
     if (user) {

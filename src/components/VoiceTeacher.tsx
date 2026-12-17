@@ -355,7 +355,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="mt-2 text-xs text-muted">
                 {engine === "ollama"
                   ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
-                  : "Voice requires an OPENAI_API_KEY on the server and microphone permission on HTTPS or localhost."}
+                  : "Add your key in Settings → AI key (personal device), or set OPENAI_API_KEY on the server. Microphone access is also required."}
               </p>
             </div>
           </div>
