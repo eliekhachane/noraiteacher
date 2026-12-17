@@ -33,7 +33,18 @@ const NAV = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/speak", label: "Nora Live", icon: Mic, highlight: true },
-      { href: "/speaking-academy", label: "Speaking Practice", icon: MessageCircle },
+      { href: "/modes", label: "Learning Modes", icon: Sparkles },
+      { href: "/practice", label: "Chat Mode", icon: MessageCircle },
+    ],
+  },
+  {
+    heading: "Modes",
+    items: [
+      { href: "/simulations", label: "Roleplays", icon: Clapperboard },
+      { href: "/characters", label: "Characters", icon: MessageCircle },
+      { href: "/debate", label: "Debate", icon: PenLine },
+      { href: "/dialogue", label: "Dialogue", icon: BookText },
+      { href: "/photo-mode", label: "Photo Mode", icon: AudioLines },
     ],
   },
   {
@@ -45,7 +56,7 @@ const NAV = [
       { href: "/listening", label: "Listening Academy", icon: Headphones },
       { href: "/reading", label: "Reading Academy", icon: BookText },
       { href: "/writing", label: "Writing Academy", icon: PenLine },
-      { href: "/simulations", label: "Real-Life Simulations", icon: Clapperboard },
+      { href: "/speaking-academy", label: "Speaking Practice", icon: Mic },
     ],
   },
   {

@@ -1,12 +1,16 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { BookOpen, Camera, Clapperboard, Flame, MessageCircle, Mic, PenLine, Swords, UserRound, BookText, AudioLines, Library } from "lucide-react";
+import { BookOpen, Camera, Clapperboard, Flame, MessageCircle, MessagesSquare, Mic, PenLine, Swords, UserRound, BookText, AudioLines, Library } from "lucide-react";
 
 const MODES = [
   { href: "/speak", title: "Call Mode", desc: "Voice call with Nora. Speak naturally and get real-time coaching.", icon: Mic, color: "from-brand to-cyanx" },
   { href: "/practice", title: "Chat Mode", desc: "Text chat with Nora for quick practice and corrections.", icon: MessageCircle, color: "from-emerald-500 to-teal-500" },
   { href: "/simulations", title: "Roleplays", desc: "Practice real-life situations like interviews, travel, and meetings.", icon: Clapperboard, color: "from-orange-500 to-rose-500" },
+  { href: "/characters", title: "Characters", desc: "Talk with different AI characters and personalities.", icon: UserRound, color: "from-fuchsia-500 to-pink-500" },
+  { href: "/debate", title: "Debate Mode", desc: "Defend your opinion and sharpen your English thinking.", icon: Swords, color: "from-red-500 to-orange-500" },
+  { href: "/dialogue", title: "Dialogue Mode", desc: "Step-by-step guided conversations for everyday situations.", icon: MessagesSquare, color: "from-blue-500 to-indigo-500" },
+  { href: "/photo-mode", title: "Photo Mode", desc: "Describe scenes and get language feedback.", icon: Camera, color: "from-cyan-500 to-sky-500" },
   { href: "/speaking-academy", title: "Sentence Mode", desc: "Practice speaking with guided prompts and instant feedback.", icon: PenLine, color: "from-violet-500 to-fuchsia-500" },
   { href: "/vocabulary", title: "Word Mode", desc: "Learn useful words with meaning, Arabic translation, and examples.", icon: Library, color: "from-sky-500 to-blue-600" },
   { href: "/grammar", title: "Grammar", desc: "Fix mistakes with clear explanations and better alternatives.", icon: BookOpen, color: "from-amber-500 to-orange-500" },
@@ -21,7 +25,7 @@ export default function ModesPage() {
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand">Learn with Nora</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Choose a learning mode</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted">Practice English the way you like: voice calls, chat, roleplays, vocabulary, grammar, and more. Inspired by modern AI language apps, built for your personal Nora experience.</p>
+        <p className="mt-2 max-w-2xl text-sm text-muted">Practice English the way you like: calls, chat, roleplays, characters, debates, photo descriptions, and more.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {MODES.map((mode) => {
