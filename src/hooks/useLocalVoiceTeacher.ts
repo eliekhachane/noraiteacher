@@ -154,10 +154,14 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         await handleUserText(text);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
-        // If cloud STT fails, keep session alive and let user type.
-        setError(`Speech transcription unavailable: ${message}. You can still type your message below.`);
-        setStatus("listening");
-        if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1500);
+        // Stop retry loop; let user type instead.
+        setError(`Voice transcription unavailable on this browser right now. ${message} You can type your message below.`);
+        setStatus("idle");
+        stoppedRef.current = true;
+        if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        streamRef.current?.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
       } finally {
         finalizingRef.current = false;
       }
