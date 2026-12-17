@@ -58,6 +58,54 @@ Do not include markdown fences, commentary, or text before/after the JSON.`;
   return JSON.parse(text) as Record<string, unknown>;
 }
 
+async function askOpenRouter(
+  task: Task,
+  profile: LearnerProfile,
+  input: unknown,
+): Promise<Record<string, unknown>> {
+  if (!serverConfig.openrouterApiKey) throw new Error("OPENROUTER_API_KEY is not configured on the server.");
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${serverConfig.openrouterApiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": serverConfig.appUrl,
+      "X-Title": "Lingua OS",
+    },
+    body: JSON.stringify({
+      model: serverConfig.openrouterModel,
+      messages: [
+        {
+          role: "system",
+          content: `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}\n\nReturn ONLY valid JSON.`,
+        },
+        { role: "user", content: typeof input === "string" ? input : JSON.stringify(input) },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: task, strict: true, schema: SCHEMAS[task] },
+      },
+      temperature: 0.4,
+      max_tokens: 1200,
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error("OpenRouter tutor failed", task, response.status, detail.slice(0, 400));
+    throw new Error(`OpenRouter tutor unavailable (${response.status}). Check the key, model and credits.`);
+  }
+  const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  const text = (data.choices?.[0]?.message?.content ?? "")
+    .trim()
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/, "")
+    .trim();
+  if (!text) throw new Error("OpenRouter returned an empty response.");
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
 async function askModel(
   task: Task,
   profile: LearnerProfile,
@@ -65,6 +113,7 @@ async function askModel(
   apiKey: string,
 ): Promise<Record<string, unknown>> {
   if (activeProvider() === "ollama") return askOllama(task, profile, input);
+  if (activeProvider() === "openrouter") return askOpenRouter(task, profile, input);
 
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
@@ -124,6 +173,12 @@ export async function POST(request: NextRequest) {
       );
     }
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
+    if (activeProvider() === "openrouter" && !serverConfig.openrouterApiKey) {
+      return NextResponse.json(
+        { error: "OPENROUTER_API_KEY is not configured on the server.", code: "NOT_CONFIGURED" },
+        { status: 503 },
+      );
+    }
     if (activeProvider() === "openai" && !apiKey) {
       return NextResponse.json(
         { error: "No OpenAI key is configured. Add it in Settings → AI key, or set OPENAI_API_KEY on the server.", code: "NOT_CONFIGURED" },

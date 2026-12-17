@@ -177,9 +177,9 @@ export async function POST(request: NextRequest) {
     if (typeof body.sdp !== "string" || !body.sdp.trim() || Buffer.byteLength(body.sdp) > MAX_SDP_BYTES) {
       return NextResponse.json({ error: "A valid SDP offer is required." }, { status: 400 });
     }
-    if (serverConfig.aiProvider === "browser") {
+    if (serverConfig.aiProvider === "browser" || serverConfig.aiProvider === "openrouter") {
       return NextResponse.json(
-        { error: "This deployment uses in-browser AI. Voice runs locally in the browser.", code: "BROWSER_MODE" },
+        { error: "Voice for this provider runs through the browser microphone + tutor API.", code: "LOCAL_VOICE" },
         { status: 503 },
       );
     }

@@ -40,6 +40,10 @@ Input transcription language is set from the learner profile (`arabic` when nati
 - **Interrupt** sends `response.cancel`.
 - Daily speaking rate is applied in session config (`audio.output.speed`) when supported, with a fallback.
 
+## OpenRouter provider
+
+Set `AI_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (for example `openai/gpt-4o-mini`). `/api/tutor` calls `https://openrouter.ai/api/v1/chat/completions` with strict JSON-schema output. Voice uses browser speech recognition plus this tutor, so no WebGPU or OpenAI Realtime key is needed. Keys stay on the server and are never sent to the browser. Check OpenRouter pricing/credits for your chosen model.
+
 ## Local AI mode (no cloud key)
 
 When `OPENAI_API_KEY` is empty and `AI_PROVIDER=auto`, the app switches to a genuine local AI stack:

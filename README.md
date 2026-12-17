@@ -39,6 +39,10 @@ npm.cmd run start    # serve the production build
 npm.cmd run typecheck
 ```
 
+## OpenRouter option (recommended for the hosted app)
+
+Set `AI_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, and `OPENROUTER_MODEL=openai/gpt-4o-mini`. All tutor tasks run through OpenRouter's OpenAI-compatible API, and voice uses browser speech + this tutor. This avoids WebGPU requirements and OpenAI-specific keys. The key is server-side only.
+
 ## No-key options
 
 Two real AI paths work without an OpenAI key:

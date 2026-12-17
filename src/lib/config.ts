@@ -23,6 +23,8 @@ export const serverConfig = {
   aiProvider: (process.env.AI_PROVIDER ?? "auto").toLowerCase(),
   ollamaUrl: process.env.OLLAMA_URL ?? "http://127.0.0.1:11434",
   ollamaModel: process.env.OLLAMA_MODEL ?? "qwen2.5:1.5b",
+  openrouterApiKey: process.env.OPENROUTER_API_KEY?.trim() ?? "",
+  openrouterModel: process.env.OPENROUTER_MODEL ?? "openai/gpt-4o-mini",
 };
 
 /** Server key, or a browser-provided key for personal (BYOK) use. */
@@ -32,10 +34,11 @@ export function resolveOpenAIKey(fromCookie?: string): string {
   return serverConfig.openaiApiKey;
 }
 
-export function activeProvider(): "openai" | "ollama" | "browser" {
+export function activeProvider(): "openai" | "ollama" | "browser" | "openrouter" {
   if (serverConfig.aiProvider === "openai") return "openai";
   if (serverConfig.aiProvider === "ollama") return "ollama";
   if (serverConfig.aiProvider === "browser") return "browser";
+  if (serverConfig.aiProvider === "openrouter") return "openrouter";
   return hasOpenAI() ? "openai" : "ollama";
 }
 
