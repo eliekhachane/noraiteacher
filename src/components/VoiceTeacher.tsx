@@ -382,18 +382,38 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
           className="mt-4 flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!voice.sendText(textInput)) {
-              setNotice("Start the conversation first, then you can type as well.");
+            const text = textInput.trim();
+            if (!text) return;
+            if (!conversationIdRef.current) {
+              const id = startConversation(scenario);
+              conversationIdRef.current = id;
+              startedAtRef.current = Date.now();
+            }
+            // Ensure cloud voice session is active for OpenAI realtime path.
+            if (provider === "openai" && !active) {
+              setNotice("For OpenAI Realtime voice, press Start first. Or switch to text mode by using the chat below after starting.");
+            }
+            if (!voice.sendText(text)) {
+              // Fallback: handle typed chat directly via cloud tutor.
+              void (async () => {
+                const id = conversationIdRef.current!;
+                appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
+                try {
+                  const reply = (await askTutor("chat", profile, text)) as { answerEn?: string };
+                  const answer = reply.answerEn ?? "";
+                  if (answer) {
+                    appendMessage(id, { id: uid(), role: "assistant", text: answer, timestamp: Date.now(), scenario });
+                    try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(answer); u.lang = "en-US"; u.rate = profile.speakingRate; window.speechSynthesis.speak(u); } catch {}
+                  }
+                } catch (e) {
+                  setNotice(e instanceof Error ? e.message : "Could not get a reply.");
+                }
+              })();
+              setTextInput("");
               return;
             }
             if (provider === "openai") {
-              appendMessage(conversationIdRef.current!, {
-                id: uid(),
-                role: "user",
-                text: textInput,
-                timestamp: Date.now(),
-                scenario,
-              });
+              appendMessage(conversationIdRef.current!, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
             }
             setTextInput("");
           }}
