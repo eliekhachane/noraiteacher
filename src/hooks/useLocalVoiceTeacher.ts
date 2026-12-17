@@ -59,9 +59,12 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const finalizingRef = useRef(false);
+  const startRecordingRef = useRef<() => void>(() => {});
   const silenceSinceRef = useRef<number | null>(null);
   const speechDetectedRef = useRef(false);
   const maxTimerRef = useRef<number | null>(null);
+  const discardRecordingRef = useRef(false);
+  const sttFailuresRef = useRef(0);
   profileRef.current = profile;
   callbacksRef.current = callbacks;
 
@@ -78,6 +81,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     setStatus("speaking");
     setAssistantPartial(text);
     recognitionRef.current?.stop();
+    // Stop recorder during TTS so we don't transcribe Nora's own voice / silence.
+    if (recorderRef.current?.state === "recording") {
+      discardRecordingRef.current = true;
+      try { recorderRef.current.stop(); } catch {}
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-US";
@@ -89,8 +97,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         setStatus("listening");
         restartTimerRef.current = window.setTimeout(() => {
           if (recognitionRef.current) startRecognition();
-          else startRecording();
-        }, 300);
+          else startRecordingRef.current();
+        }, 400);
       }
     };
     utterance.onend = finish;
@@ -139,6 +147,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     recorder.onstop = async () => {
       if (maxTimerRef.current) window.clearTimeout(maxTimerRef.current);
       const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+      if (discardRecordingRef.current) {
+        discardRecordingRef.current = false;
+        finalizingRef.current = false;
+        return; // discarded (TTS/interrupt); next step will restart recording
+      }
       try {
         if (blob.size < 1200) {
           setStatus("listening");
@@ -151,17 +164,24 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 300);
           return;
         }
+        sttFailuresRef.current = 0;
         await handleUserText(text);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
-        // Stop retry loop; let user type instead.
-        setError(`Voice transcription unavailable on this browser right now. ${message} You can type your message below.`);
-        setStatus("idle");
-        stoppedRef.current = true;
-        if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
-        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+        sttFailuresRef.current += 1;
+        if (sttFailuresRef.current >= 2) {
+          setError(`Voice transcription unavailable on this browser right now. ${message} You can type your message below.`);
+          setStatus("idle");
+          stoppedRef.current = true;
+          if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+          if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+          streamRef.current?.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        } else {
+          setError(`Voice transcription issue, retrying... (${message})`);
+          setStatus("listening");
+          if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1200);
+        }
       } finally {
         finalizingRef.current = false;
       }
@@ -173,9 +193,12 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 12000);
   }, [finalizeRecording, handleUserText]);
 
+  startRecordingRef.current = startRecording;
+
   const start = useCallback(async () => {
     setError(null);
     stoppedRef.current = false;
+    sttFailuresRef.current = 0;
 
     // Mic stream is needed for both modes (visualizer + recorder fallback).
     try {
@@ -277,8 +300,15 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     speakingRef.current = false;
     setAssistantPartial("");
     if (recognitionRef.current) { setStatus("listening"); restartTimerRef.current = window.setTimeout(startRecognition, 200); }
-    else { if (recorderRef.current?.state === "recording") void finalizeRecording(); setStatus("listening"); }
-  }, [finalizeRecording, startRecognition]);
+    else {
+      if (recorderRef.current?.state === "recording") {
+        discardRecordingRef.current = true;
+        try { recorderRef.current.stop(); } catch {}
+      }
+      setStatus("listening");
+      restartTimerRef.current = window.setTimeout(startRecording, 300);
+    }
+  }, [startRecognition, startRecording]);
 
   const repeat = useCallback(() => { if (lastReplyRef.current) speak(lastReplyRef.current); }, [speak]);
   const sendText = useCallback((text: string) => { if (!text.trim() || stoppedRef.current) return false; void handleUserText(text); return true; }, [handleUserText]);
