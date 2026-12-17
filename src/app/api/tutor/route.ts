@@ -8,117 +8,10 @@ import { todayKey } from "@/lib/utils";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Task = "correct" | "vocabulary" | "extractVocabulary" | "assess" | "explain" | "pronunciation" | "chat";
+import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "@/lib/tutor-tasks";
 
-const OBJECT = (properties: Record<string, unknown>, required: string[]) => ({
-  type: "object",
-  additionalProperties: false,
-  properties,
-  required,
-});
-const STR = { type: "string" };
-const ARR_STR = { type: "array", items: { type: "string" } };
-
-const VOCABULARY_SCHEMA = OBJECT(
-  {
-    word: STR,
-    arabic: STR,
-    pronunciation: STR,
-    definition: STR,
-    example: STR,
-    synonyms: ARR_STR,
-    usage: STR,
-    level: { type: "string", enum: ["A1", "A2", "B1", "B2", "C1", "C2"] },
-  },
-  ["word", "arabic", "pronunciation", "definition", "example", "synonyms", "usage", "level"],
-);
-
-const SCHEMAS: Record<Task, Record<string, unknown>> = {
-  correct: OBJECT(
-    {
-      improved: STR,
-      corrections: {
-        type: "array",
-        items: OBJECT(
-          {
-            original: STR,
-            corrected: STR,
-            explanationEn: STR,
-            explanationAr: STR,
-            category: { type: "string", enum: ["grammar", "vocabulary", "pronunciation", "style"] },
-          },
-          ["original", "corrected", "explanationEn", "explanationAr", "category"],
-        ),
-      },
-      naturalAlternative: STR,
-      tipAr: STR,
-    },
-    ["improved", "corrections", "naturalAlternative", "tipAr"],
-  ),
-  vocabulary: VOCABULARY_SCHEMA,
-  extractVocabulary: OBJECT(
-    { items: { type: "array", items: VOCABULARY_SCHEMA } },
-    ["items"],
-  ),
-  assess: OBJECT(
-    {
-      level: { type: "string", enum: ["A1", "A2", "B1", "B2", "C1", "C2"] },
-      confidence: STR,
-      strengths: ARR_STR,
-      weaknesses: ARR_STR,
-      recommendedPlan: ARR_STR,
-      summaryAr: STR,
-    },
-    ["level", "confidence", "strengths", "weaknesses", "recommendedPlan", "summaryAr"],
-  ),
-  explain: OBJECT(
-    {
-      answerEn: STR,
-      answerAr: STR,
-      keyPhrase: STR,
-      followUp: STR,
-    },
-    ["answerEn", "answerAr", "keyPhrase", "followUp"],
-  ),
-  pronunciation: OBJECT(
-    {
-      score: { type: "number" },
-      issues: ARR_STR,
-      tips: ARR_STR,
-      stressedWord: STR,
-      practiceSentence: STR,
-    },
-    ["score", "issues", "tips", "stressedWord", "practiceSentence"],
-  ),
-  chat: OBJECT(
-    {
-      answerEn: STR,
-      answerAr: STR,
-      keyVocabulary: ARR_STR,
-      followUp: STR,
-    },
-    ["answerEn", "answerAr", "keyVocabulary", "followUp"],
-  ),
-};
-
-function taskInstructions(task: Task): string {
-  switch (task) {
-    case "correct":
-      return `You are a precise grammar checker. Analyze the learner's sentence. Return every mistake with the original fragment, corrected fragment, a short English explanation, and a short Arabic explanation. "improved" is the full corrected sentence. "naturalAlternative" is how a native speaker would say it. Keep all text speakable and concise.`;
-    case "vocabulary":
-      return `You are a bilingual lexicographer. Explain the given word or phrase for an Arabic-speaking English learner. "arabic" is the Arabic translation (mention Lebanese usage when relevant). "pronunciation" is a simple IPA plus an Arabic approximation. "usage" explains when to use it. Do not invent meanings.`;
-    case "extractVocabulary":
-      return `You are a vocabulary curator. From the learner's recent English conversation samples, select up to 3 genuinely useful words or phrases at or just above their level that a learner would benefit from saving. For each, return the full bilingual entry with Arabic translation, simple pronunciation, definition, example, synonyms and practical usage. Return an empty items array when there is nothing worth saving. Do not invent words that do not appear in the samples.`;
-    case "assess":
-      return `You are a CEFR examiner. Assess the learner's English from the provided speaking samples. Be honest but encouraging. "recommendedPlan" must contain 4 short, concrete daily actions. "summaryAr" explains the level in simple Arabic.`;
-    case "explain":
-      return `You are an English teacher. Answer the learner's question. "answerEn" is a simple English explanation. "answerAr" is a simple Arabic explanation (Lebanese-friendly). "keyPhrase" is the most useful English phrase to remember. "followUp" is one short question to keep the conversation going in English.`;
-    case "pronunciation":
-      return `You are a pronunciation coach. Compare the intended sentence with what the learner actually said (we only have their transcript, so infer likely pronunciation issues from substitution patterns). Give a score from 0 to 100, likely issues, concrete tips including word stress, the most stressed word, and one short practice sentence.`;
-    case "chat":
-      return `You are the English teacher Nora. Answer the learner's message naturally. "answerEn" is your spoken reply in English adapted to their level. "answerAr" is a brief Arabic gist only when helpful. "keyVocabulary" lists 1-3 useful words from your reply. "followUp" is one short question that continues the conversation.`;
-  }
-}
+type Task = TutorTask;
+const SCHEMAS = TUTOR_SCHEMAS;
 
 function normalizeProfile(input: unknown): LearnerProfile {
   const candidate = (input ?? {}) as Partial<LearnerProfile>;
@@ -131,7 +24,7 @@ async function askOllama(
   input: unknown,
 ): Promise<Record<string, unknown>> {
   const schema = JSON.stringify(SCHEMAS[task]);
-  const instructions = `${buildTextTutorPrompt(profile, taskInstructions(task))}
+  const instructions = `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}
 
 Return ONLY a single JSON object that validates against this JSON Schema:
 ${schema}
@@ -181,7 +74,7 @@ async function askModel(
     },
     body: JSON.stringify({
       model: serverConfig.textModel,
-      instructions: `${buildTextTutorPrompt(profile, taskInstructions(task))}\n\nReturn ONLY valid JSON.`,
+      instructions: `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}\n\nReturn ONLY valid JSON.`,
       input: typeof input === "string" ? input : JSON.stringify(input),
       max_output_tokens: 1200,
       temperature: 0.4,
@@ -223,6 +116,12 @@ export async function POST(request: NextRequest) {
     const task = String(body.task ?? "") as Task;
     if (!Object.prototype.hasOwnProperty.call(SCHEMAS, task)) {
       return NextResponse.json({ error: "Unknown tutor task." }, { status: 400 });
+    }
+    if (activeProvider() === "browser") {
+      return NextResponse.json(
+        { error: "This deployment uses in-browser AI. Call it from the client.", code: "BROWSER_MODE" },
+        { status: 503 },
+      );
     }
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
     if (activeProvider() === "openai" && !apiKey) {

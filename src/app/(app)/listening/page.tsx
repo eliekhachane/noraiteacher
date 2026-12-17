@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Eye, Headphones, Loader2, Pause, Play, Sparkles } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { useStore } from "@/lib/store";
+import { askTutor } from "@/lib/tutor-client";
 import type { CEFRLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -71,18 +72,10 @@ export default function ListeningPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          task: "explain",
-          profile,
-          input: `Write three short listening comprehension questions with brief answers about this passage. Number them 1-3. Passage: ${selected.text}`,
-        }),
-      });
-      const data = (await response.json()) as { result?: { answerEn?: string; answerAr?: string }; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Tutor unavailable");
-      setQuestions(`${data.result?.answerEn ?? ""}\n\n${data.result?.answerAr ?? ""}`.trim());
+      const data = (await askTutor("explain", profile,
+        `Write three short listening comprehension questions with brief answers about this passage. Number them 1-3. Passage: ${selected.text}`,
+      )) as { answerEn?: string; answerAr?: string };
+      setQuestions(`${data.answerEn ?? ""}\n\n${data.answerAr ?? ""}`.trim());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

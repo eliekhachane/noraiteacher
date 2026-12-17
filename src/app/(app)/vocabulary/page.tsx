@@ -10,6 +10,7 @@ import {
   useStore,
 } from "@/lib/store";
 import { newVocabularyScheduling } from "@/lib/srs";
+import { askTutor } from "@/lib/tutor-client";
 import type { VocabularyItem } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
 
@@ -36,15 +37,8 @@ export default function VocabularyPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "vocabulary", profile, input: word.trim() }),
-      });
-      const data = (await response.json()) as { result?: Lookup; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Tutor unavailable");
-      if (!data.result) throw new Error("No definition returned");
-      addVocabulary(data.result);
+      const data = (await askTutor("vocabulary", profile, word.trim())) as Lookup;
+      addVocabulary(data);
       setWord("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

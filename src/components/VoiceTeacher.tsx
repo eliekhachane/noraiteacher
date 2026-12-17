@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
 import { useLocalVoiceTeacher } from "@/hooks/useLocalVoiceTeacher";
+import { askTutor } from "@/lib/tutor-client";
 import {
   addVocabulary,
   appendMessage,
@@ -78,14 +79,15 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [engine, setEngine] = useState<"openai" | "ollama">("openai");
+  const [engine, setEngine] = useState<"openai" | "ollama" | "browser">("openai");
   const [engineChecked, setEngineChecked] = useState(false);
 
   useEffect(() => {
     void fetch("/api/health")
       .then((response) => response.json())
       .then((data: { features?: { provider?: string } }) => {
-        if (data.features?.provider === "ollama") setEngine("ollama");
+        const provider = data.features?.provider;
+        if (provider === "ollama" || provider === "browser") setEngine(provider);
       })
       .catch(() => undefined)
       .finally(() => setEngineChecked(true));
@@ -97,16 +99,12 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
     setCorrecting(text);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "correct", profile, input: text }),
-      });
-      if (!response.ok) return;
-      const data = (await response.json()) as {
-        result?: { corrections?: Correction[]; naturalAlternative?: string; tipAr?: string };
+      const data = (await askTutor("correct", profile, text)) as {
+        corrections?: Correction[];
+        naturalAlternative?: string;
+        tipAr?: string;
       };
-      const corrections = data.result?.corrections ?? [];
+      const corrections = data.corrections ?? [];
       if (corrections.length === 0) return;
       // Attach corrections to the newest matching user message.
       const current = state.conversations.find((item) => item.id === id);
@@ -114,7 +112,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       if (message) {
         updateMessage(id, message.id, {
           corrections,
-          translationAr: data.result?.tipAr,
+          translationAr: data.tipAr,
         });
       }
 
@@ -123,14 +121,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       const userTurns = conversation?.messages.filter((item) => item.role === "user").length ?? 0;
       if (userTurns > 0 && userTurns % 4 === 0) {
         const samples = conversation?.messages.slice(-8).map((item) => item.text) ?? [];
-        void fetch("/api/tutor", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ task: "extractVocabulary", profile, input: samples }),
-        })
-          .then((response) => (response.ok ? response.json() : null))
-          .then((data: { result?: { items?: Array<Parameters<typeof addVocabulary>[0]> } } | null) => {
-            data?.result?.items?.forEach((item) => addVocabulary(item));
+        void askTutor("extractVocabulary", profile, samples)
+          .then((data: { items?: Array<Parameters<typeof addVocabulary>[0]> }) => {
+            data.items?.forEach((item) => addVocabulary(item));
           })
           .catch(() => undefined);
       }
@@ -163,7 +156,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
   const cloudVoice = useVoiceTeacher(profile, voiceCallbacks);
   const localVoice = useLocalVoiceTeacher(profile, voiceCallbacks);
-  const voice = engine === "ollama" ? localVoice : cloudVoice;
+  const voice = engine === "openai" ? cloudVoice : localVoice;
 
   const active = voice.status !== "idle" && voice.status !== "error";
 
@@ -187,15 +180,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   async function explainArabic(messageId: string, text: string) {
     if (arabicByMessage[messageId]) return;
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "explain", profile, input: text }),
-      });
-      if (!response.ok) return;
-      const data = (await response.json()) as { result?: { answerAr?: string } };
-      if (data.result?.answerAr) {
-        setArabicByMessage((previous) => ({ ...previous, [messageId]: data.result!.answerAr! }));
+      const data = (await askTutor("explain", profile, text)) as { answerAr?: string };
+      if (data.answerAr) {
+        setArabicByMessage((previous) => ({ ...previous, [messageId]: data.answerAr! }));
       }
     } catch {
       /* ignore */
@@ -223,7 +210,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="text-xs text-muted">Available 24/7 · remembers your progress</p>
               {engineChecked && (
                 <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-brand">
-                  {engine === "ollama" ? "Local AI · no cloud key needed" : "OpenAI Realtime"}
+                  {engine === "browser"
+                    ? "In-browser AI · no key needed"
+                    : engine === "ollama"
+                      ? "Local AI · no cloud key needed"
+                      : "OpenAI Realtime"}
                 </p>
               )}
             </div>
@@ -310,7 +301,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
           </select>
         </div>
 
-        {engine === "ollama" && (
+        {engine !== "openai" && (
           <div className="relative mt-4">
             <p className="label">Speech language</p>
             <div className="flex gap-2">
@@ -353,9 +344,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="font-semibold">Voice session could not start</p>
               <p className="mt-1 text-muted">{voice.error}</p>
               <p className="mt-2 text-xs text-muted">
-                {engine === "ollama"
-                  ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
-                  : "Add your key in Settings → AI key (personal device), or set OPENAI_API_KEY on the server. Microphone access is also required."}
+                {engine === "browser"
+                  ? "In-browser AI needs WebGPU in Chrome or Edge, plus microphone access. The model downloads once on first use."
+                  : engine === "ollama"
+                    ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
+                    : "Add your key in Settings → AI key (personal device), or set OPENAI_API_KEY on the server. Microphone access is also required."}
               </p>
             </div>
           </div>

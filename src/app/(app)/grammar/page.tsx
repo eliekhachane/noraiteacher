@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CheckCircle2, Loader2, ScanText, Sparkles } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { useStore } from "@/lib/store";
+import { askTutor } from "@/lib/tutor-client";
 import type { Correction } from "@/lib/types";
 
 interface Result {
@@ -33,14 +34,8 @@ export default function GrammarPage() {
     setError(null);
     setResult(null);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "correct", profile, input: sentence }),
-      });
-      const data = (await response.json()) as { result?: Result; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Tutor unavailable");
-      setResult(data.result ?? null);
+      const data = (await askTutor("correct", profile, sentence)) as unknown as Result;
+      setResult(data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

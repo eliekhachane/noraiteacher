@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LearnerProfile } from "@/lib/types";
 import type { VoiceCallbacks, VoiceStatus } from "./useVoiceTeacher";
+import { askTutor } from "@/lib/tutor-client";
 
 type RecognitionEvent = {
   resultIndex: number;
@@ -105,14 +106,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       callbacksRef.current.onUserFinal?.(trimmed);
       setStatus("thinking");
       try {
-        const response = await fetch("/api/tutor", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ task: "chat", profile: profileRef.current, input: trimmed }),
-        });
-        const data = (await response.json()) as { result?: { answerEn?: string; answerAr?: string }; error?: string };
-        if (!response.ok) throw new Error(data.error ?? "Local AI is unavailable");
-        const answer = data.result?.answerEn ?? "";
+        const data = (await askTutor("chat", profileRef.current, trimmed)) as { answerEn?: string };
+        const answer = data.answerEn ?? "";
         if (!answer) throw new Error("The local model returned no answer.");
         callbacksRef.current.onAssistantFinal?.(answer);
         speak(answer);

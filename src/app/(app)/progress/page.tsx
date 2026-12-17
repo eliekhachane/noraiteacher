@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Award, BarChart3, Loader2, Sparkles, TrendingUp } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { saveProfile, useStore } from "@/lib/store";
+import { askTutor } from "@/lib/tutor-client";
 import { CEFR_LEVELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -53,16 +54,10 @@ export default function ProgressPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "assess", profile: state.profile, input: userSamples }),
-      });
-      const data = (await response.json()) as { result?: Assessment; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Assessment unavailable");
-      setAssessment(data.result ?? null);
-      if (data.result && CEFR_LEVELS.includes(data.result.level as (typeof CEFR_LEVELS)[number])) {
-        saveProfile({ level: data.result.level as (typeof state.profile.level) });
+      const data = (await askTutor("assess", state.profile, userSamples)) as unknown as Assessment;
+      setAssessment(data);
+      if (CEFR_LEVELS.includes(data.level as (typeof CEFR_LEVELS)[number])) {
+        saveProfile({ level: data.level as (typeof state.profile.level) });
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

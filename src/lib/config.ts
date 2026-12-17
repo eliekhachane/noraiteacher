@@ -32,9 +32,10 @@ export function resolveOpenAIKey(fromCookie?: string): string {
   return serverConfig.openaiApiKey;
 }
 
-export function activeProvider(): "openai" | "ollama" {
+export function activeProvider(): "openai" | "ollama" | "browser" {
   if (serverConfig.aiProvider === "openai") return "openai";
   if (serverConfig.aiProvider === "ollama") return "ollama";
+  if (serverConfig.aiProvider === "browser") return "browser";
   return hasOpenAI() ? "openai" : "ollama";
 }
 

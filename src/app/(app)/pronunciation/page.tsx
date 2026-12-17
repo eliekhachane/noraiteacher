@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { AudioLines, Loader2, Mic, RotateCcw, Volume2 } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { useStore } from "@/lib/store";
+import { askTutor } from "@/lib/tutor-client";
 import { cn } from "@/lib/utils";
 
 interface Feedback {
@@ -87,18 +88,11 @@ export default function PronunciationPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          task: "pronunciation",
-          profile,
-          input: { intended: sentence, recognized: heard },
-        }),
-      });
-      const data = (await response.json()) as { result?: Feedback; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Coach unavailable");
-      setFeedback(data.result ?? null);
+      const data = (await askTutor("pronunciation", profile, {
+        intended: sentence,
+        recognized: heard,
+      })) as unknown as Feedback;
+      setFeedback(data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

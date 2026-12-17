@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { ArrowRight, Loader2, MessageCircle, Mic, Send, Sparkles } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { appendMessage, endConversation, saveProfile, startConversation, useStore } from "@/lib/store";
+import { askTutor } from "@/lib/tutor-client";
 import { SCENARIOS } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
 
@@ -42,23 +43,18 @@ export default function PracticePage() {
     appendMessage(conversationIdRef.current, { id: uid(), role: "user", text, timestamp: Date.now() });
     setMessages((previous) => [...previous, { id: uid(), role: "user", text }]);
     try {
-      const response = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: "chat", profile, input: text }),
-      });
-      const data = (await response.json()) as {
-        result?: { answerEn?: string; answerAr?: string; keyVocabulary?: string[] };
-        error?: string;
+      const data = (await askTutor("chat", profile, text)) as {
+        answerEn?: string;
+        answerAr?: string;
+        keyVocabulary?: string[];
       };
-      if (!response.ok) throw new Error(data.error ?? "Tutor unavailable");
-      const answer = data.result?.answerEn ?? "";
+      const answer = data.answerEn ?? "";
       const reply: ChatMessage = {
         id: uid(),
         role: "assistant",
         text: answer,
-        arabic: data.result?.answerAr,
-        vocabulary: data.result?.keyVocabulary,
+        arabic: data.answerAr,
+        vocabulary: data.keyVocabulary,
       };
       setMessages((previous) => [...previous, reply]);
       appendMessage(conversationIdRef.current, { id: reply.id, role: "assistant", text: answer, timestamp: Date.now() });

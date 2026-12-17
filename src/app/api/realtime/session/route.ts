@@ -177,6 +177,12 @@ export async function POST(request: NextRequest) {
     if (typeof body.sdp !== "string" || !body.sdp.trim() || Buffer.byteLength(body.sdp) > MAX_SDP_BYTES) {
       return NextResponse.json({ error: "A valid SDP offer is required." }, { status: 400 });
     }
+    if (serverConfig.aiProvider === "browser") {
+      return NextResponse.json(
+        { error: "This deployment uses in-browser AI. Voice runs locally in the browser.", code: "BROWSER_MODE" },
+        { status: 503 },
+      );
+    }
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
     if (!apiKey) {
       return NextResponse.json(
