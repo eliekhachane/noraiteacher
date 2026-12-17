@@ -25,6 +25,9 @@ export const serverConfig = {
   openrouterModel: process.env.OPENROUTER_MODEL ?? "google/gemma-4-31b-it:free",
   openrouterSttModel: process.env.OPENROUTER_STT_MODEL ?? "fish-audio/transcribe-2-pro:free",
   openrouterTtsModel: process.env.OPENROUTER_TTS_MODEL ?? "fish-audio/s3-pro:free",
+  // Free cloud STT fallback (recommended for Firefox/mobile). Get a free key: https://console.groq.com/keys
+  groqApiKey: process.env.GROQ_API_KEY?.trim() ?? "",
+  groqSttModel: process.env.GROQ_STT_MODEL ?? "whisper-large-v3-turbo",
 };
 
 /** Server key, or a browser-provided key for personal (BYOK) use. */
