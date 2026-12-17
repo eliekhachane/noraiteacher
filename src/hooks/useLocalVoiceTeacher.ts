@@ -132,6 +132,19 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     setError(null);
     stoppedRef.current = false;
 
+    // Ask for the microphone explicitly before speech recognition starts, so
+    // permission failures produce a clear, actionable message.
+    try {
+      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setError(
+        "Microphone access was denied. Allow microphone permission in your browser's site settings, then press the microphone again. You can also type in the transcript panel.",
+      );
+      setStatus("error");
+      stoppedRef.current = true;
+      return;
+    }
+
     const recognition = new Constructor();
     recognition.lang = language;
     recognition.continuous = true;
@@ -149,9 +162,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     };
     recognition.onerror = (event) => {
       if (event.error === "no-speech" || event.error === "aborted") return;
-      const message = `Speech recognition error: ${event.error ?? "unknown"}`;
+      const message =
+        event.error === "not-allowed" || event.error === "service-not-allowed"
+          ? "Microphone access was denied. Allow it in your browser's site settings, then try again. You can also type below."
+          : `Speech recognition error: ${event.error ?? "unknown"}`;
       setError(message);
-      callbacksRef.current.onError?.(message);
     };
     recognition.onend = () => {
       if (!stoppedRef.current && !speakingRef.current) {
@@ -164,8 +179,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
 
     // Microphone level meter (optional visual enhancement).
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
+      const stream = streamRef.current;
+      if (!stream) return;
       const context = new AudioContext();
       audioContextRef.current = context;
       const source = context.createMediaStreamSource(stream);
