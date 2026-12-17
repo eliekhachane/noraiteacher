@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "lingua-os-";
-const CACHE = CACHE_PREFIX + "v4";
+const CACHE = CACHE_PREFIX + "v5";
 const SHELL = ["/", "/dashboard", "/speak", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

@@ -209,7 +209,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     silenceSinceRef.current = null;
     speechDetectedRef.current = false;
     setStatus("listening");
-    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 12000);
+    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 8000);
   }, [finalizeRecording, handleUserText]);
 
   startRecordingRef.current = startRecording;
@@ -238,9 +238,9 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           const level = Math.min(1, Math.sqrt(sum / buffer.length) * 4);
           setMicLevel(level);
           if (!recognitionRef.current && recorderRef.current?.state === "recording") {
-            if (level > 0.035) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
+            if (level > 0.015) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
             else if (speechDetectedRef.current && silenceSinceRef.current === null) silenceSinceRef.current = Date.now();
-            else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 1200) { silenceSinceRef.current = null; void finalizeRecording(); }
+            else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 900) { silenceSinceRef.current = null; void finalizeRecording(); }
           }
           rafRef.current = requestAnimationFrame(tick);
         };
