@@ -5,6 +5,7 @@ import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_PROFILE, type LearnerProfile, type TranscriptMessage } from "@/lib/types";
 import { todayKey } from "@/lib/utils";
 import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "@/lib/tutor-tasks";
+import { offlineTutor } from "@/lib/offline-tutor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -129,17 +130,11 @@ export async function POST(request: NextRequest) {
 
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
     const provider = activeProvider();
-    if (provider === "openrouter" && !serverConfig.openrouterApiKey) {
-      return NextResponse.json(
-        { error: "OPENROUTER_API_KEY is not configured on the server.", code: "NOT_CONFIGURED" },
-        { status: 503 },
-      );
-    }
-    if (provider === "openai" && !apiKey) {
-      return NextResponse.json(
-        { error: "No OpenAI key is configured. Add it in Settings or set OPENAI_API_KEY on the server.", code: "NOT_CONFIGURED" },
-        { status: 503 },
-      );
+    const noKey = (provider === "openrouter" && !serverConfig.openrouterApiKey) || (provider === "openai" && !apiKey);
+    const profile = normalizeProfile(body.profile);
+    const input = task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
+    if (noKey) {
+      return NextResponse.json({ result: offlineTutor(task, input), offline: true });
     }
 
     const user = await getCurrentUser();
@@ -155,9 +150,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const profile = normalizeProfile(body.profile);
-    const input = task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
-    const result = provider === "openrouter" ? await askOpenRouter(task, profile, input) : await askOpenAI(task, profile, input, apiKey);
+    let result: Record<string, unknown>;
+    try {
+      result = provider === "openrouter" ? await askOpenRouter(task, profile, input) : await askOpenAI(task, profile, input, apiKey);
+    } catch (e) {
+      // No-API / provider-failure fallback keeps the app usable.
+      console.error("Tutor provider failed, using offline fallback", e);
+      result = { ...offlineTutor(task, input), _fallback: true, _error: e instanceof Error ? e.message : String(e) };
+    }
 
     if (user) {
       try {
