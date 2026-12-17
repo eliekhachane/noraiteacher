@@ -48,7 +48,19 @@ async function transcribeBlob(blob: Blob, ext: string): Promise<string> {
     const res = await fetch("/api/transcribe", { method: "POST", body: form, signal: controller.signal });
     const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
     if (!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
-    return (data.text || "").trim();
+    const text = (data.text || "").trim();
+    // If the free model returns empty, try once more with a short wait;
+    // some phone mics need a moment to settle.
+    if (!text) {
+      await new Promise(r => setTimeout(r, 800));
+      const res2 = await fetch("/api/transcribe", { method: "POST", body: form, signal: controller.signal });
+      const data2 = (await res2.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (!res2.ok) throw new Error(data2.error || `Transcription failed (${res2.status})`);
+      return (data2.text || "").trim();
+    }
+    return text;
+  } catch (e) {
+    throw new Error(`STT error: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
     clearTimeout(timer);
   }
@@ -180,15 +192,17 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         return; // discarded (TTS/interrupt); next step will restart recording
       }
       try {
-        if (blob.size < 1200) {
-          setError(`No audio captured (${blob.size} bytes, ${actualMime}). Try speaking louder/longer, or type below.`);
+        // Be lenient on blob size — even a short clip should have some audio.
+        // Only abort if truly empty (0 bytes), which means the recorder didn't start.
+        if (blob.size <= 0) {
+          setError("No audio captured. The recorder may not have started. Try again or type below.");
           setStatus("listening");
           if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1000);
           return;
         }
         const text = await transcribeBlob(blob, actualExt);
         if (!text) {
-          setError("I couldn't hear clear speech. Try speaking closer to the mic, then pause.");
+          setError("I couldn't understand that. Try speaking closer to the mic, or type your message below.");
           setStatus("listening");
           if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1000);
           return;
@@ -215,11 +229,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         finalizingRef.current = false;
       }
     };
-    recorder.start(500);
+    recorder.start();
     silenceSinceRef.current = null;
     speechDetectedRef.current = false;
     setStatus("listening");
-    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 3000);
+    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 5000);
   }, [finalizeRecording, handleUserText]);
 
   startRecordingRef.current = startRecording;
@@ -248,7 +262,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           const level = Math.min(1, Math.sqrt(sum / buffer.length) * 4);
           setMicLevel(level);
           if (!recognitionRef.current && recorderRef.current?.state === "recording") {
-            if (level > 0.01) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
+            if (level > 0.005) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
             else if (speechDetectedRef.current && silenceSinceRef.current === null) silenceSinceRef.current = Date.now();
             else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 900) { silenceSinceRef.current = null; void finalizeRecording(); }
           }
