@@ -23,9 +23,25 @@ function getRecognitionConstructor(): RecognitionConstructor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-async function transcribeBlob(blob: Blob): Promise<string> {
+function pickRecorderMime(): { mime: string; ext: string } {
+  if (typeof MediaRecorder === "undefined") return { mime: "", ext: "webm" };
+  const candidates: Array<[string, string]> = [
+    ["audio/webm;codecs=opus", "webm"],
+    ["audio/webm", "webm"],
+    ["audio/ogg;codecs=opus", "ogg"],
+    ["audio/mp4", "mp4"],
+    ["audio/mp4;codecs=mp4a.40.2", "mp4"],
+  ];
+  for (const [mime, ext] of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) return { mime, ext };
+  }
+  return { mime: "", ext: "webm" };
+}
+
+async function transcribeBlob(blob: Blob, ext: string): Promise<string> {
   const form = new FormData();
-  form.append("audio", blob, "audio.webm");
+  const name = `audio.${ext || "webm"}`;
+  form.append("audio", blob, name);
   const res = await fetch("/api/transcribe", { method: "POST", body: form });
   const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
   if (!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
@@ -139,14 +155,16 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     if (stoppedRef.current || speakingRef.current || recorderRef.current?.state === "recording") return;
     const stream = streamRef.current;
     if (!stream || typeof MediaRecorder === "undefined") return;
-    const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+    const { mime, ext } = pickRecorderMime();
     chunksRef.current = [];
     const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
     recorderRef.current = recorder;
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
     recorder.onstop = async () => {
       if (maxTimerRef.current) window.clearTimeout(maxTimerRef.current);
-      const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+      const actualMime = recorder.mimeType || mime || "audio/webm";
+      const blob = new Blob(chunksRef.current, { type: actualMime });
+      const actualExt = actualMime.includes("mp4") ? "mp4" : actualMime.includes("ogg") ? "ogg" : actualMime.includes("wav") ? "wav" : ext;
       if (discardRecordingRef.current) {
         discardRecordingRef.current = false;
         finalizingRef.current = false;
@@ -158,7 +176,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 300);
           return;
         }
-        const text = await transcribeBlob(blob);
+        const text = await transcribeBlob(blob, actualExt);
         if (!text) {
           setStatus("listening");
           if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 300);
@@ -186,7 +204,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         finalizingRef.current = false;
       }
     };
-    recorder.start();
+    recorder.start(500);
     silenceSinceRef.current = null;
     speechDetectedRef.current = false;
     setStatus("listening");
