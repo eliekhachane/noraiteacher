@@ -79,7 +79,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [engine, setEngine] = useState<"openai" | "ollama" | "browser">("openai");
+  const [engine, setEngine] = useState<"openai" | "ollama" | "browser" | "openrouter">("openai");
   const [engineChecked, setEngineChecked] = useState(false);
 
   useEffect(() => {
@@ -87,7 +87,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       .then((response) => response.json())
       .then((data: { features?: { provider?: string } }) => {
         const provider = data.features?.provider;
-        if (provider === "ollama" || provider === "browser") setEngine(provider);
+        if (provider && provider !== "openai") {
+          setEngine(provider as "ollama" | "browser" | "openrouter");
+        }
       })
       .catch(() => undefined)
       .finally(() => setEngineChecked(true));
@@ -214,7 +216,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
                     ? "In-browser AI · no key needed"
                     : engine === "ollama"
                       ? "Local AI · no cloud key needed"
-                      : "OpenAI Realtime"}
+                      : engine === "openrouter"
+                        ? "OpenRouter AI · cloud tutor"
+                        : "OpenAI Realtime"}
                 </p>
               )}
             </div>
@@ -346,7 +350,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="mt-2 text-xs text-muted">
                 {engine === "browser"
                   ? "In-browser AI needs WebGPU in Chrome or Edge, plus microphone access. The model downloads once on first use."
-                  : engine === "ollama"
+                  : engine === "openrouter"
+                    ? "Voice needs microphone access in Chrome or Edge. Replies come from the server's OpenRouter key."
+                    : engine === "ollama"
                     ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
                     : "Add your key in Settings → AI key (personal device), or set OPENAI_API_KEY on the server. Microphone access is also required."}
               </p>
