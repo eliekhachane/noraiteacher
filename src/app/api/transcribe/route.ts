@@ -59,9 +59,9 @@ export async function POST(request: NextRequest) {
       if (serverConfig.openrouterApiKey) {
         const r2 = await transcribeWithOpenRouter(audio);
         if (r2.status === 200) return NextResponse.json({ text: r2.text ?? "" });
-        return NextResponse.json({ error: r2.error || r.error }, { status: 502 });
+        return NextResponse.json({ error: `Groq STT failed: ${r.error || r.status}. Fallback: ${r2.error || r2.status}` }, { status: 502 });
       }
-      return NextResponse.json({ error: r.error }, { status: 502 });
+      return NextResponse.json({ error: `Groq STT failed: ${r.error || r.status}` }, { status: 502 });
     }
 
     if (serverConfig.openrouterApiKey) {
