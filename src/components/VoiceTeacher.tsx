@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
 import { useLocalVoiceTeacher } from "@/hooks/useLocalVoiceTeacher";
-import { useMediaVoiceTeacher } from "@/hooks/useMediaVoiceTeacher";
 import { askTutor } from "@/lib/tutor-client";
 import {
   addVocabulary,
@@ -34,12 +33,12 @@ import { cn, uid } from "@/lib/utils";
 
 const STATUS_LABEL: Record<VoiceStatus, string> = {
   idle: "Ready when you are",
-  connecting: "Connecting to your teacher…",
+  connecting: "Connecting to your teacher...",
   connected: "Connected",
   listening: "Listening — speak naturally",
-  thinking: "Nora is thinking…",
+  thinking: "Nora is thinking...",
   speaking: "Nora is speaking",
-  ending: "Ending session…",
+  ending: "Ending session...",
   error: "Connection problem",
 };
 
@@ -80,20 +79,18 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [engine, setEngine] = useState<"openai" | "ollama" | "browser" | "openrouter">("openai");
-  const [engineChecked, setEngineChecked] = useState(false);
+  const [provider, setProvider] = useState<"openai" | "openrouter">("openrouter");
+  const [providerChecked, setProviderChecked] = useState(false);
 
   useEffect(() => {
     void fetch("/api/health")
       .then((response) => response.json())
       .then((data: { features?: { provider?: string } }) => {
-        const provider = data.features?.provider;
-        if (provider && provider !== "openai") {
-          setEngine(provider as "ollama" | "browser" | "openrouter");
-        }
+        const p = data.features?.provider;
+        if (p === "openai" || p === "openrouter") setProvider(p);
       })
       .catch(() => undefined)
-      .finally(() => setEngineChecked(true));
+      .finally(() => setProviderChecked(true));
   }, []);
 
   const onUserFinal = useCallback(async (text: string) => {
@@ -109,17 +106,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       };
       const corrections = data.corrections ?? [];
       if (corrections.length === 0) return;
-      // Attach corrections to the newest matching user message.
       const current = state.conversations.find((item) => item.id === id);
       const message = current?.messages.findLast((item) => item.role === "user" && item.text === text);
       if (message) {
-        updateMessage(id, message.id, {
-          corrections,
-          translationAr: data.tipAr,
-        });
+        updateMessage(id, message.id, { corrections, translationAr: data.tipAr });
       }
-
-      // Every few turns, save useful vocabulary from the conversation automatically.
       const conversation = state.conversations.find((item) => item.id === id);
       const userTurns = conversation?.messages.filter((item) => item.role === "user").length ?? 0;
       if (userTurns > 0 && userTurns % 4 === 0) {
@@ -158,12 +149,10 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   };
 
   const cloudVoice = useVoiceTeacher(profile, voiceCallbacks);
-  const localVoice = useLocalVoiceTeacher(profile, voiceCallbacks);
-  const mediaVoice = useMediaVoiceTeacher(profile, voiceCallbacks);
-  // Recorded audio + server transcription works in every browser, including
-  // Firefox and mobile, so it is the default for non-OpenAI providers.
-  const voice = engine === "openai" ? cloudVoice : mediaVoice;
-
+  const speechVoice = useLocalVoiceTeacher(profile, voiceCallbacks);
+  // OpenAI Realtime gives lowest-latency cloud voice. OpenRouter uses browser
+  // speech recognition for input and cloud tutor for replies (fallback path).
+  const voice = provider === "openai" ? cloudVoice : speechVoice;
   const active = voice.status !== "idle" && voice.status !== "error";
 
   async function handleStart() {
@@ -187,9 +176,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     if (arabicByMessage[messageId]) return;
     try {
       const data = (await askTutor("explain", profile, text)) as { answerAr?: string };
-      if (data.answerAr) {
-        setArabicByMessage((previous) => ({ ...previous, [messageId]: data.answerAr! }));
-      }
+      if (data.answerAr) setArabicByMessage((previous) => ({ ...previous, [messageId]: data.answerAr! }));
     } catch {
       /* ignore */
     }
@@ -201,7 +188,6 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-      {/* Voice stage */}
       <section className="card relative overflow-hidden p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-brand/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-cyanx/10 blur-3xl" />
@@ -212,17 +198,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <Sparkles size={22} />
             </div>
             <div>
-              <p className="text-base font-bold">Nora · AI English Teacher</p>
+              <p className="text-base font-bold">Nora — AI English Teacher</p>
               <p className="text-xs text-muted">Available 24/7 · remembers your progress</p>
-              {engineChecked && (
+              {providerChecked && (
                 <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-brand">
-                  {engine === "browser"
-                    ? "In-browser AI · no key needed"
-                    : engine === "ollama"
-                      ? "Local AI · no cloud key needed"
-                      : engine === "openrouter"
-                        ? "OpenRouter AI · cloud tutor"
-                        : "OpenAI Realtime"}
+                  {provider === "openai" ? "OpenAI Realtime voice" : "Cloud tutor · browser speech input"}
                 </p>
               )}
             </div>
@@ -234,13 +214,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               voice.status === "speaking" && "!border-cyanx/40 !text-cyanx",
             )}
           >
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                active ? "bg-success" : "bg-muted",
-                active && "animate-pulse",
-              )}
-            />
+            <span className={cn("h-2 w-2 rounded-full", active ? "bg-success animate-pulse" : "bg-muted")} />
             {STATUS_LABEL[voice.status]}
           </div>
         </div>
@@ -248,9 +222,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
         <div className="relative mt-4">
           <Waveform level={voice.micLevel} status={voice.status} />
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
-            {voice.status === "connecting" && (
-              <Loader2 className="animate-spin text-brand" size={30} />
-            )}
+            {voice.status === "connecting" && <Loader2 className="animate-spin text-brand" size={30} />}
           </div>
         </div>
 
@@ -261,9 +233,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             disabled={voice.status === "connecting" || voice.status === "ending"}
             className={cn(
               "relative grid h-24 w-24 place-items-center rounded-full text-white shadow-2xl transition",
-              active
-                ? "bg-gradient-to-br from-accent to-rose-500 hover:brightness-110"
-                : "bg-gradient-to-br from-brand to-cyanx hover:brightness-110",
+              active ? "bg-gradient-to-br from-accent to-rose-500 hover:brightness-110" : "bg-gradient-to-br from-brand to-cyanx hover:brightness-110",
               "disabled:opacity-50",
             )}
             aria-label={active ? "End conversation" : "Start conversation"}
@@ -280,36 +250,22 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
         {active && (
           <div className="relative mt-6 flex flex-wrap justify-center gap-2">
-            <button className="btn btn-ghost" onClick={voice.interrupt}>
-              <ArrowDownUp size={16} /> Interrupt
-            </button>
-            <button className="btn btn-ghost" onClick={voice.repeat}>
-              <Repeat2 size={16} /> Repeat
-            </button>
-            <button className="btn btn-ghost" onClick={handleStop}>
-              <PhoneOff size={16} /> Stop
-            </button>
+            <button className="btn btn-ghost" onClick={voice.interrupt}><ArrowDownUp size={16} /> Interrupt</button>
+            <button className="btn btn-ghost" onClick={voice.repeat}><Repeat2 size={16} /> Repeat</button>
+            <button className="btn btn-ghost" onClick={handleStop}><PhoneOff size={16} /> Stop</button>
           </div>
         )}
 
         <div className="relative mt-6">
           <label className="label" htmlFor="scenario">Conversation scenario</label>
-          <select
-            id="scenario"
-            className="input"
-            value={scenario}
-            onChange={(event) => setScenario(event.target.value)}
-            disabled={active}
-          >
+          <select id="scenario" className="input" value={scenario} onChange={(event) => setScenario(event.target.value)} disabled={active}>
             {SCENARIOS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label} · {item.labelAr}
-              </option>
+              <option key={item.id} value={item.id}>{item.label} — {item.labelAr}</option>
             ))}
           </select>
         </div>
 
-        {engine !== "openai" && (
+        {provider !== "openai" && (
           <div className="relative mt-4">
             <p className="label">Speech language</p>
             <div className="flex gap-2">
@@ -319,29 +275,22 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               ].map((option) => (
                 <button
                   key={option.code}
-                  className={cn("chip", mediaVoice.language === option.code && "!border-brand !text-brand")}
-                  onClick={() => mediaVoice.setLanguage(option.code)}
+                  className={cn("chip", speechVoice.language === option.code && "!border-brand !text-brand")}
+                  onClick={() => speechVoice.setLanguage(option.code)}
                   disabled={active}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
+            <p className="mt-2 text-[11px] text-muted">Browser speech recognition is used for microphone input in this mode. Chrome/Edge work best. You can always type below.</p>
           </div>
         )}
 
         {(voice.userPartial || voice.assistantPartial) && (
           <div className="relative mt-5 space-y-3 rounded-2xl border border-border bg-surface2/60 p-4">
-            {voice.userPartial && (
-              <p className="text-sm">
-                <span className="font-bold text-brand">You:</span> {voice.userPartial}
-              </p>
-            )}
-            {voice.assistantPartial && (
-              <p className="text-sm">
-                <span className="font-bold text-cyanx">Nora:</span> {voice.assistantPartial}
-              </p>
-            )}
+            {voice.userPartial && <p className="text-sm"><span className="font-bold text-brand">You:</span> {voice.userPartial}</p>}
+            {voice.assistantPartial && <p className="text-sm"><span className="font-bold text-cyanx">Nora:</span> {voice.assistantPartial}</p>}
           </div>
         )}
 
@@ -352,13 +301,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               <p className="font-semibold">Voice session could not start</p>
               <p className="mt-1 text-muted">{voice.error}</p>
               <p className="mt-2 text-xs text-muted">
-                {engine === "browser"
-                  ? "In-browser AI needs WebGPU in Chrome or Edge, plus microphone access. The model downloads once on first use."
-                  : engine === "openrouter"
-                    ? "Voice needs microphone access in Chrome or Edge. Replies come from the server's OpenRouter key."
-                    : engine === "ollama"
-                    ? "Local mode needs Ollama running with a model installed (ollama pull qwen2.5:1.5b), plus microphone access in Chrome or Edge."
-                    : "Add your key in Settings → AI key (personal device), or set OPENAI_API_KEY on the server. Microphone access is also required."}
+                {provider === "openai"
+                  ? "Check OPENAI_API_KEY on the server (or add a key in Settings), and allow microphone access."
+                  : "Allow microphone access in Chrome or Edge, or type a message below. The tutor reply uses the configured cloud provider."}
               </p>
             </div>
           </div>
@@ -372,7 +317,6 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
         )}
       </section>
 
-      {/* Transcript */}
       <section className="card flex min-h-[520px] flex-col p-5 sm:p-6">
         <div className="flex items-center justify-between">
           <div>
@@ -397,16 +341,13 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               key={message.id}
               className={cn(
                 "rounded-2xl border p-3 text-sm",
-                message.role === "user"
-                  ? "ml-8 border-brand/25 bg-brand/10"
-                  : "mr-8 border-cyanx/25 bg-cyanx/10",
+                message.role === "user" ? "ml-8 border-brand/25 bg-brand/10" : "mr-8 border-cyanx/25 bg-cyanx/10",
               )}
             >
               <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
                 {message.role === "user" ? "You" : "Nora"}
               </p>
               <p className="leading-relaxed">{message.text}</p>
-
               {message.corrections && message.corrections.length > 0 && (
                 <div className="mt-3 space-y-2 rounded-xl border border-warning/25 bg-warning/10 p-3">
                   {message.corrections.map((correction, index) => (
@@ -414,23 +355,17 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
                       <p className="line-through text-muted">{correction.original}</p>
                       <p className="font-semibold text-success">→ {correction.corrected}</p>
                       <p className="mt-0.5 text-muted">{correction.explanationEn}</p>
-                      {correction.explanationAr && (
-                        <p className="mt-0.5 text-muted" dir="rtl">{correction.explanationAr}</p>
-                      )}
+                      {correction.explanationAr && <p className="mt-0.5 text-muted" dir="rtl">{correction.explanationAr}</p>}
                     </div>
                   ))}
                 </div>
               )}
-
               {message.role === "assistant" && (
                 <div className="mt-2">
                   {arabicByMessage[message.id] ? (
                     <p className="text-xs text-muted" dir="rtl">{arabicByMessage[message.id]}</p>
                   ) : (
-                    <button
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand"
-                      onClick={() => void explainArabic(message.id, message.text)}
-                    >
+                    <button className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand" onClick={() => void explainArabic(message.id, message.text)}>
                       <Languages size={13} /> Arabic explanation
                     </button>
                   )}
@@ -439,9 +374,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             </div>
           ))}
           {correcting && (
-            <p className="flex items-center gap-2 text-xs text-muted">
-              <Loader2 size={13} className="animate-spin" /> Checking your grammar…
-            </p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Checking your grammar...</p>
           )}
         </div>
 
@@ -453,8 +386,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               setNotice("Start the conversation first, then you can type as well.");
               return;
             }
-            // The local engine already reports typed messages through onUserFinal.
-            if (engine === "openai") {
+            if (provider === "openai") {
               appendMessage(conversationIdRef.current!, {
                 id: uid(),
                 role: "user",
@@ -466,20 +398,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             setTextInput("");
           }}
         >
-          <input
-            className="input"
-            placeholder="Or type a message…"
-            value={textInput}
-            onChange={(event) => setTextInput(event.target.value)}
-          />
-          <button className="btn btn-primary !px-3" type="submit" aria-label="Send text message">
-            <Send size={16} />
-          </button>
+          <input className="input" placeholder="Or type a message..." value={textInput} onChange={(event) => setTextInput(event.target.value)} />
+          <button className="btn btn-primary !px-3" type="submit" aria-label="Send text message"><Send size={16} /></button>
         </form>
         {state.profile.correctionMode === "gentle" && (
-          <p className="mt-2 flex items-center gap-1 text-[11px] text-muted">
-            <Check size={12} /> Gentle correction mode is active.
-          </p>
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-muted"><Check size={12} /> Gentle correction mode is active.</p>
         )}
       </section>
     </div>

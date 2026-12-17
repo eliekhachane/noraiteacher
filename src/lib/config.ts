@@ -1,4 +1,4 @@
-import "server-only";
+﻿import "server-only";
 
 /**
  * Server-only configuration. Never import this file into a Client Component.
@@ -7,8 +7,8 @@ import "server-only";
 export const serverConfig = {
   openaiApiKey: process.env.OPENAI_API_KEY?.trim() ?? "",
   voiceMode: (process.env.OPENAI_VOICE_MODE ?? "realtime").toLowerCase(),
-  realtimeModel: process.env.OPENAI_REALTIME_MODEL ?? "gpt-realtime-2.1",
-  liveModel: process.env.OPENAI_LIVE_MODEL ?? "gpt-live-1.1",
+  realtimeModel: process.env.OPENAI_REALTIME_MODEL ?? "gpt-realtime-1.0",
+  liveModel: process.env.OPENAI_LIVE_MODEL ?? "gpt-4o-mini-realtime-preview",
   voice: process.env.OPENAI_VOICE ?? "marin",
   textModel: process.env.OPENAI_TEXT_MODEL ?? "gpt-4.1-mini",
   transcribeModel: process.env.OPENAI_TRANSCRIBE_MODEL ?? "gpt-4o-mini-transcribe",
@@ -19,12 +19,12 @@ export const serverConfig = {
   dailyVoiceSessionLimit: Number(process.env.DAILY_VOICE_SESSION_LIMIT ?? 20),
   dailyTextRequestLimit: Number(process.env.DAILY_TEXT_REQUEST_LIMIT ?? 200),
   appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-  // "auto" uses OpenAI when a key exists, otherwise the local Ollama model.
-  aiProvider: (process.env.AI_PROVIDER ?? "auto").toLowerCase(),
-  ollamaUrl: process.env.OLLAMA_URL ?? "http://127.0.0.1:11434",
-  ollamaModel: process.env.OLLAMA_MODEL ?? "qwen2.5:1.5b",
+  // Production is cloud-only. Supported: openai, openrouter.
+  aiProvider: (process.env.AI_PROVIDER ?? "openrouter").toLowerCase(),
   openrouterApiKey: process.env.OPENROUTER_API_KEY?.trim() ?? "",
-  openrouterModel: process.env.OPENROUTER_MODEL ?? "openai/gpt-4o-mini",
+  openrouterModel: process.env.OPENROUTER_MODEL ?? "google/gemma-4-31b-it:free",
+  openrouterSttModel: process.env.OPENROUTER_STT_MODEL ?? "fish-audio/transcribe-2-pro:free",
+  openrouterTtsModel: process.env.OPENROUTER_TTS_MODEL ?? "fish-audio/s3-pro:free",
 };
 
 /** Server key, or a browser-provided key for personal (BYOK) use. */
@@ -34,12 +34,11 @@ export function resolveOpenAIKey(fromCookie?: string): string {
   return serverConfig.openaiApiKey;
 }
 
-export function activeProvider(): "openai" | "ollama" | "browser" | "openrouter" {
+export function activeProvider(): "openai" | "openrouter" {
   if (serverConfig.aiProvider === "openai") return "openai";
-  if (serverConfig.aiProvider === "ollama") return "ollama";
-  if (serverConfig.aiProvider === "browser") return "browser";
   if (serverConfig.aiProvider === "openrouter") return "openrouter";
-  return hasOpenAI() ? "openai" : "ollama";
+  // Legacy values (ollama/browser/auto) are not supported in production.
+  return serverConfig.openrouterApiKey ? "openrouter" : "openai";
 }
 
 export const hasOpenAI = () => serverConfig.openaiApiKey.length > 0;

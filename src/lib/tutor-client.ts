@@ -1,6 +1,5 @@
-"use client";
+﻿"use client";
 
-import { browserTutor } from "./browser-ai";
 import type { TutorTask } from "./tutor-tasks";
 import type { LearnerProfile, TranscriptMessage } from "./types";
 
@@ -11,9 +10,9 @@ export async function getProvider(): Promise<string> {
   try {
     const response = await fetch("/api/health");
     const data = (await response.json()) as { features?: { provider?: string } };
-    cachedProvider = data.features?.provider ?? "openai";
+    cachedProvider = data.features?.provider ?? "openrouter";
   } catch {
-    cachedProvider = "openai";
+    cachedProvider = "openrouter";
   }
   return cachedProvider;
 }
@@ -43,30 +42,11 @@ async function serverTutor(
   return data.result;
 }
 
-/** Single entry point for every UI feature: browser AI, Ollama, or OpenAI. */
+/** Single entry point for every tutor UI feature. All AI calls go through server routes. */
 export async function askTutor(
   task: TutorTask,
   profile: LearnerProfile,
   input: unknown,
 ): Promise<Record<string, unknown>> {
-  const safeInput = sanitize(task, input);
-  const provider = await getProvider();
-
-  if (provider === "browser") {
-    try {
-      return await browserTutor(task, profile, safeInput);
-    } catch (browserError) {
-      // WebGPU may be unavailable or out of memory. Use the personal key if set.
-      try {
-        return await serverTutor(task, profile, safeInput);
-      } catch {
-        const detail = browserError instanceof Error ? browserError.message : String(browserError);
-        throw new Error(
-          `In-browser AI could not run (${detail}). Use Chrome/Edge with WebGPU, or add an OpenAI key in Settings.`,
-        );
-      }
-    }
-  }
-
-  return serverTutor(task, profile, safeInput);
+  return serverTutor(task, profile, sanitize(task, input));
 }

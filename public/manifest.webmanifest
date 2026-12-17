@@ -1,6 +1,6 @@
-{
-  "name": "Lingua OS — AI English Teacher",
-  "short_name": "Lingua OS",
+﻿{
+  "name": "Nora — AI English Teacher",
+  "short_name": "Nora",
   "description": "Your personal AI English teacher with real-time voice conversation.",
   "start_url": "/dashboard",
   "display": "standalone",

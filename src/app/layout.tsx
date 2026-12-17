@@ -3,11 +3,11 @@ import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Lingua OS — Your AI English Teacher",
+  title: "Nora — Your Personal AI English Teacher",
   description:
-    "Speak naturally, get instant corrections, and build real fluency with an AI English teacher that remembers your progress.",
+    "Speak naturally, get instant corrections, and build real fluency with Nora, the AI English teacher that remembers your progress.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Lingua OS", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Nora", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

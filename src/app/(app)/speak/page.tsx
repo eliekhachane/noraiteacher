@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { VoiceTeacher } from "@/components/VoiceTeacher";
 import { ProfileGate } from "@/components/ProfileGate";
@@ -10,9 +10,10 @@ export default function SpeakPage() {
     <ProfileGate>
       <div className="space-y-5">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">AI Speaking</h1>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand">Priority 1 — Voice first</p>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">Nora Live</h1>
           <p className="mt-1 text-sm text-muted">
-            Real-time voice conversation. Speak English or Arabic — Nora listens, replies, corrects, and teaches.
+            Press the microphone and start speaking. Nora listens, replies naturally, corrects important mistakes, and remembers your progress.
           </p>
         </div>
         <VoiceTeacher profile={profile} />

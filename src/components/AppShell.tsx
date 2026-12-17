@@ -5,19 +5,21 @@ import { usePathname } from "next/navigation";
 import {
   AudioLines,
   BookOpen,
+  BookText,
   ChevronRight,
+  Clapperboard,
   Flame,
   Headphones,
   History,
   LayoutDashboard,
   Library,
   Menu,
-  MessagesSquare,
+  MessageCircle,
   Mic,
+  PenLine,
   Settings,
   Sparkles,
   TrendingUp,
-  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "./ThemeToggle";
@@ -27,27 +29,32 @@ import { todayKey } from "@/lib/utils";
 
 const NAV = [
   {
-    heading: "Practice",
+    heading: "Start",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/speak", label: "AI Speaking", icon: Mic, highlight: true },
-      { href: "/practice", label: "Conversations", icon: MessagesSquare },
-      { href: "/grammar", label: "Grammar", icon: BookOpen },
-      { href: "/vocabulary", label: "Vocabulary", icon: Library },
-      { href: "/pronunciation", label: "Pronunciation", icon: AudioLines },
-      { href: "/listening", label: "Listening", icon: Headphones },
+      { href: "/speak", label: "Nora Live", icon: Mic, highlight: true },
+      { href: "/speaking-academy", label: "Speaking Practice", icon: MessageCircle },
+    ],
+  },
+  {
+    heading: "Academy",
+    items: [
+      { href: "/pronunciation", label: "Pronunciation Coach", icon: AudioLines },
+      { href: "/grammar", label: "Grammar Academy", icon: BookOpen },
+      { href: "/vocabulary", label: "Vocabulary Builder", icon: Library },
+      { href: "/listening", label: "Listening Academy", icon: Headphones },
+      { href: "/reading", label: "Reading Academy", icon: BookText },
+      { href: "/writing", label: "Writing Academy", icon: PenLine },
+      { href: "/simulations", label: "Real-Life Simulations", icon: Clapperboard },
     ],
   },
   {
     heading: "Insights",
     items: [
-      { href: "/progress", label: "My Progress", icon: TrendingUp },
+      { href: "/progress", label: "My Learning Progress", icon: TrendingUp },
       { href: "/history", label: "Learning History", icon: History },
+      { href: "/settings", label: "Profile and Settings", icon: Settings },
     ],
-  },
-  {
-    heading: "System",
-    items: [{ href: "/settings", label: "Settings", icon: Settings }],
   },
 ];
 
@@ -91,7 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Sparkles size={22} />
         </div>
         <div>
-          <p className="text-base font-extrabold tracking-tight">Lingua OS</p>
+          <p className="text-base font-extrabold tracking-tight">Nora</p>
           <p className="text-[11px] text-muted">AI English Teacher</p>
         </div>
       </Link>
@@ -169,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu size={19} />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold sm:text-base">{current?.label ?? "Lingua OS"}</p>
+            <p className="truncate text-sm font-bold sm:text-base">{current?.label ?? "Nora"}</p>
             <p className="hidden text-[11px] text-muted sm:block">Your personal English fluency lab</p>
           </div>
           <div className="chip hidden sm:inline-flex">
@@ -182,7 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {modelProgress && (
           <div className="fixed bottom-5 left-1/2 z-40 w-[min(92vw,30rem)] -translate-x-1/2 rounded-2xl border border-brand/30 bg-surface p-4 shadow-2xl">
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Loading your in-browser AI teacher…</span>
+              <span>Loading your AI teacher.</span>
               <span>{Math.round(modelProgress.progress * 100)}%</span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface2">

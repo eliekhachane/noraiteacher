@@ -1,14 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { serverConfig, activeProvider, resolveOpenAIKey } from "@/lib/config";
 import { buildTextTutorPrompt } from "@/lib/prompts";
 import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_PROFILE, type LearnerProfile, type TranscriptMessage } from "@/lib/types";
 import { todayKey } from "@/lib/utils";
+import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "@/lib/tutor-tasks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "@/lib/tutor-tasks";
 
 type Task = TutorTask;
 const SCHEMAS = TUTOR_SCHEMAS;
@@ -18,44 +17,12 @@ function normalizeProfile(input: unknown): LearnerProfile {
   return { ...DEFAULT_PROFILE, ...candidate };
 }
 
-async function askOllama(
-  task: Task,
-  profile: LearnerProfile,
-  input: unknown,
-): Promise<Record<string, unknown>> {
-  const schema = JSON.stringify(SCHEMAS[task]);
-  const instructions = `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}
-
-Return ONLY a single JSON object that validates against this JSON Schema:
-${schema}
-
-Do not include markdown fences, commentary, or text before/after the JSON.`;
-  const response = await fetch(`${serverConfig.ollamaUrl}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: serverConfig.ollamaModel,
-      stream: false,
-      format: "json",
-      options: { temperature: 0.3, num_predict: 1400 },
-      messages: [
-        { role: "system", content: instructions },
-        { role: "user", content: typeof input === "string" ? input : JSON.stringify(input) },
-      ],
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(120000),
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(
-      `Local AI is unavailable (${response.status}). Install Ollama, run 'ollama pull ${serverConfig.ollamaModel}', then try again. ${detail.slice(0, 200)}`,
-    );
-  }
-  const data = (await response.json()) as { message?: { content?: string } };
-  const text = (data.message?.content ?? "").trim().replace(/^```(?:json)?|```$/g, "").trim();
-  if (!text) throw new Error("The local model returned an empty response.");
-  return JSON.parse(text) as Record<string, unknown>;
+function sanitizeMessages(input: unknown) {
+  if (!Array.isArray(input)) return input;
+  return (input as Array<TranscriptMessage | string>)
+    .map((item) => (typeof item === "string" ? item : item?.text))
+    .filter((text): text is string => typeof text === "string" && text.trim().length > 0)
+    .slice(-40);
 }
 
 async function askOpenRouter(
@@ -70,22 +37,18 @@ async function askOpenRouter(
       Authorization: `Bearer ${serverConfig.openrouterApiKey}`,
       "Content-Type": "application/json",
       "HTTP-Referer": serverConfig.appUrl,
-      "X-Title": "Lingua OS",
+      "X-Title": "Nora - AI English Teacher",
     },
     body: JSON.stringify({
       model: serverConfig.openrouterModel,
       messages: [
         {
           role: "system",
-          content: `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}\n\nReturn ONLY valid JSON.`,
+          content: `${buildTextTutorPrompt(profile, TASK_INSTRUCTIONS[task])}\n\nReturn ONLY a valid JSON object matching this schema:\n${JSON.stringify(SCHEMAS[task])}`,
         },
         { role: "user", content: typeof input === "string" ? input : JSON.stringify(input) },
       ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: task, strict: true, schema: SCHEMAS[task] },
-      },
-      temperature: 0.4,
+      temperature: 0.2,
       max_tokens: 1200,
     }),
     cache: "no-store",
@@ -106,15 +69,12 @@ async function askOpenRouter(
   return JSON.parse(text) as Record<string, unknown>;
 }
 
-async function askModel(
+async function askOpenAI(
   task: Task,
   profile: LearnerProfile,
   input: unknown,
   apiKey: string,
 ): Promise<Record<string, unknown>> {
-  if (activeProvider() === "ollama") return askOllama(task, profile, input);
-  if (activeProvider() === "openrouter") return askOpenRouter(task, profile, input);
-
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
@@ -166,22 +126,18 @@ export async function POST(request: NextRequest) {
     if (!Object.prototype.hasOwnProperty.call(SCHEMAS, task)) {
       return NextResponse.json({ error: "Unknown tutor task." }, { status: 400 });
     }
-    if (activeProvider() === "browser") {
-      return NextResponse.json(
-        { error: "This deployment uses in-browser AI. Call it from the client.", code: "BROWSER_MODE" },
-        { status: 503 },
-      );
-    }
+
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
-    if (activeProvider() === "openrouter" && !serverConfig.openrouterApiKey) {
+    const provider = activeProvider();
+    if (provider === "openrouter" && !serverConfig.openrouterApiKey) {
       return NextResponse.json(
         { error: "OPENROUTER_API_KEY is not configured on the server.", code: "NOT_CONFIGURED" },
         { status: 503 },
       );
     }
-    if (activeProvider() === "openai" && !apiKey) {
+    if (provider === "openai" && !apiKey) {
       return NextResponse.json(
-        { error: "No OpenAI key is configured. Add it in Settings → AI key, or set OPENAI_API_KEY on the server.", code: "NOT_CONFIGURED" },
+        { error: "No OpenAI key is configured. Add it in Settings or set OPENAI_API_KEY on the server.", code: "NOT_CONFIGURED" },
         { status: 503 },
       );
     }
@@ -200,18 +156,13 @@ export async function POST(request: NextRequest) {
     }
 
     const profile = normalizeProfile(body.profile);
-    const input =
-      task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
-    const result = await askModel(task, profile, input, apiKey);
+    const input = task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
+    const result = provider === "openrouter" ? await askOpenRouter(task, profile, input) : await askOpenAI(task, profile, input, apiKey);
 
     if (user) {
       try {
         const supabase = await getSupabaseServerClient();
-        await supabase?.from("usage_records").insert({
-          user_id: user.id,
-          date: todayKey(),
-          text_requests: 1,
-        });
+        await supabase?.from("usage_records").insert({ user_id: user.id, date: todayKey(), text_requests: 1 });
       } catch {
         /* ignore */
       }
@@ -225,12 +176,4 @@ export async function POST(request: NextRequest) {
       { status: 502 },
     );
   }
-}
-
-function sanitizeMessages(input: unknown) {
-  if (!Array.isArray(input)) return input;
-  return (input as Array<TranscriptMessage | string>)
-    .map((item) => (typeof item === "string" ? item : item?.text))
-    .filter((text): text is string => typeof text === "string" && text.trim().length > 0)
-    .slice(-40);
 }

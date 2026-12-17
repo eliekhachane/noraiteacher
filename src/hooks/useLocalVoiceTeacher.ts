@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LearnerProfile } from "@/lib/types";
@@ -34,9 +34,9 @@ function getRecognitionConstructor(): RecognitionConstructor | null {
 }
 
 /**
- * No-cloud voice mode: browser speech recognition + the server tutor (Ollama)
- * + browser speech synthesis. Real AI, no simulated responses.
- * Chrome/Edge give the best results; other browsers can use the text box.
+ * Browser speech fallback: SpeechRecognition for input + cloud tutor via /api/tutor
+ * + speechSynthesis for playback. No local AI model inference.
+ * Used when OpenAI Realtime is not configured.
  */
 export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbacks = {}) {
   const [status, setStatus] = useState<VoiceStatus>("idle");
@@ -45,7 +45,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const [userPartial, setUserPartial] = useState("");
   const [assistantPartial, setAssistantPartial] = useState("");
   const [language, setLanguage] = useState("en-US");
-  const [sessionId] = useState<string | null>("local");
+  const [sessionId] = useState<string | null>("speech");
 
   const recognitionRef = useRef<RecognitionInstance | null>(null);
   const profileRef = useRef(profile);
@@ -108,7 +108,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       try {
         const data = (await askTutor("chat", profileRef.current, trimmed)) as { answerEn?: string };
         const answer = data.answerEn ?? "";
-        if (!answer) throw new Error("The local model returned no answer.");
+        if (!answer) throw new Error("The tutor returned no answer.");
         callbacksRef.current.onAssistantFinal?.(answer);
         speak(answer);
       } catch (cause) {
@@ -164,8 +164,6 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     recognition.start();
     setStatus("listening");
 
-    // Microphone level meter (optional visual enhancement). Requested AFTER
-    // recognition.start() so the button click's user gesture is not consumed.
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -188,7 +186,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       };
       tick();
     } catch {
-      /* The visualizer is optional. */
+      /* Visualizer is optional. */
     }
   }, [handleUserText, language, startRecognition]);
 
