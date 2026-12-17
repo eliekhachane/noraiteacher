@@ -172,8 +172,9 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       }
       try {
         if (blob.size < 1200) {
+          setError(`No audio captured (${blob.size} bytes, ${actualMime}). Try speaking louder/longer, or type below.`);
           setStatus("listening");
-          if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 300);
+          if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1000);
           return;
         }
         const text = await transcribeBlob(blob, actualExt);
