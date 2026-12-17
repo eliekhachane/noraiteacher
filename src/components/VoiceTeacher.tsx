@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
 import { useLocalVoiceTeacher } from "@/hooks/useLocalVoiceTeacher";
+import { useMediaVoiceTeacher } from "@/hooks/useMediaVoiceTeacher";
 import { askTutor } from "@/lib/tutor-client";
 import {
   addVocabulary,
@@ -158,7 +159,10 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
   const cloudVoice = useVoiceTeacher(profile, voiceCallbacks);
   const localVoice = useLocalVoiceTeacher(profile, voiceCallbacks);
-  const voice = engine === "openai" ? cloudVoice : localVoice;
+  const mediaVoice = useMediaVoiceTeacher(profile, voiceCallbacks);
+  // Recorded audio + server transcription works in every browser, including
+  // Firefox and mobile, so it is the default for non-OpenAI providers.
+  const voice = engine === "openai" ? cloudVoice : mediaVoice;
 
   const active = voice.status !== "idle" && voice.status !== "error";
 
@@ -315,8 +319,8 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               ].map((option) => (
                 <button
                   key={option.code}
-                  className={cn("chip", localVoice.language === option.code && "!border-brand !text-brand")}
-                  onClick={() => localVoice.setLanguage(option.code)}
+                  className={cn("chip", mediaVoice.language === option.code && "!border-brand !text-brand")}
+                  onClick={() => mediaVoice.setLanguage(option.code)}
                   disabled={active}
                 >
                   {option.label}
