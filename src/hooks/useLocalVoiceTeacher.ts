@@ -219,7 +219,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     silenceSinceRef.current = null;
     speechDetectedRef.current = false;
     setStatus("listening");
-    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 8000);
+    maxTimerRef.current = window.setTimeout(() => void finalizeRecording(), 3000);
   }, [finalizeRecording, handleUserText]);
 
   startRecordingRef.current = startRecording;
