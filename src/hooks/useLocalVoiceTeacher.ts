@@ -42,10 +42,16 @@ async function transcribeBlob(blob: Blob, ext: string): Promise<string> {
   const form = new FormData();
   const name = `audio.${ext || "webm"}`;
   form.append("audio", blob, name);
-  const res = await fetch("/api/transcribe", { method: "POST", body: form });
-  const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
-  if (!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
-  return (data.text || "").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const res = await fetch("/api/transcribe", { method: "POST", body: form, signal: controller.signal });
+    const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+    if (!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
+    return (data.text || "").trim();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -126,9 +132,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const handleUserText = useCallback(async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || stoppedRef.current) return;
+    setError(null);
     setUserPartial("");
     callbacksRef.current.onUserFinal?.(trimmed);
     setStatus("thinking");
+    setAssistantPartial("Thinking...");
     try {
       const data = (await askTutor("chat", profileRef.current, trimmed)) as { answerEn?: string };
       const answer = data.answerEn ?? "";
@@ -148,7 +156,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     if (!recorder || recorder.state === "inactive" || finalizingRef.current) return;
     finalizingRef.current = true;
     setStatus("thinking");
-    recorder.stop();
+    setAssistantPartial("Transcribing...");
+    try { recorder.stop(); } catch { finalizingRef.current = false; }
   }, []);
 
   const startRecording = useCallback(() => {
@@ -179,8 +188,9 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         }
         const text = await transcribeBlob(blob, actualExt);
         if (!text) {
+          setError("I couldn't hear clear speech. Try speaking closer to the mic, then pause.");
           setStatus("listening");
-          if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 300);
+          if (!stoppedRef.current) restartTimerRef.current = window.setTimeout(startRecording, 1000);
           return;
         }
         sttFailuresRef.current = 0;
@@ -238,7 +248,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           const level = Math.min(1, Math.sqrt(sum / buffer.length) * 4);
           setMicLevel(level);
           if (!recognitionRef.current && recorderRef.current?.state === "recording") {
-            if (level > 0.015) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
+            if (level > 0.01) { speechDetectedRef.current = true; silenceSinceRef.current = null; }
             else if (speechDetectedRef.current && silenceSinceRef.current === null) silenceSinceRef.current = Date.now();
             else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 900) { silenceSinceRef.current = null; void finalizeRecording(); }
           }
