@@ -29,6 +29,20 @@ export async function loadBrowserEngine(
   }
   if (enginePromise && loadedModel === model) return enginePromise;
 
+  // Some browsers only expose a software/integrated WebGPU adapter. WebLLM asks
+  // for "high-performance" first; retry with the default adapter when that fails.
+  const gpu = (navigator as unknown as {
+    gpu?: { requestAdapter: (options?: unknown) => Promise<unknown | null> };
+  }).gpu;
+  if (gpu) {
+    const original = gpu.requestAdapter.bind(gpu);
+    gpu.requestAdapter = async (options?: unknown) => {
+      const adapter = await original(options);
+      if (adapter) return adapter;
+      return original();
+    };
+  }
+
   loadedModel = model;
   enginePromise = (async () => {
     const webllm = await import("@mlc-ai/web-llm");
