@@ -283,7 +283,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">Browser speech recognition is used for microphone input in this mode. Chrome/Edge work best. You can always type below.</p>
+            <p className="mt-2 text-[11px] text-muted">Uses browser speech recognition when available; on Firefox/mobile it records audio and transcribes via cloud STT. You can always type below.</p>
           </div>
         )}
 
