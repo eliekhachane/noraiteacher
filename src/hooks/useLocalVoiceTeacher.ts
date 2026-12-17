@@ -132,19 +132,6 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     setError(null);
     stoppedRef.current = false;
 
-    // Ask for the microphone explicitly before speech recognition starts, so
-    // permission failures produce a clear, actionable message.
-    try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setError(
-        "Microphone access was denied. Allow microphone permission in your browser's site settings, then press the microphone again. You can also type in the transcript panel.",
-      );
-      setStatus("error");
-      stoppedRef.current = true;
-      return;
-    }
-
     const recognition = new Constructor();
     recognition.lang = language;
     recognition.continuous = true;
@@ -177,10 +164,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     recognition.start();
     setStatus("listening");
 
-    // Microphone level meter (optional visual enhancement).
+    // Microphone level meter (optional visual enhancement). Requested AFTER
+    // recognition.start() so the button click's user gesture is not consumed.
     try {
-      const stream = streamRef.current;
-      if (!stream) return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
       const context = new AudioContext();
       audioContextRef.current = context;
       const source = context.createMediaStreamSource(stream);
