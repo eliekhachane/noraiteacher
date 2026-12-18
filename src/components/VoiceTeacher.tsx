@@ -35,7 +35,7 @@ const STATUS_LABEL: Record<VoiceStatus, string> = {
   idle: "Ready when you are",
   connecting: "Connecting to your teacher...",
   connected: "Connected",
-  listening: "Listening — speak naturally",
+  listening: "Listening — speak, then pause briefly",
   thinking: "Nora is thinking...",
   speaking: "Nora is speaking",
   ending: "Ending session...",
@@ -283,7 +283,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">Uses browser speech recognition when available; on Firefox/mobile it records audio and transcribes via cloud STT. You can always type below.</p>
+            <p className="mt-2 text-[11px] text-muted">Nora records your voice and transcribes it with cloud speech-to-text on every browser. Speak, then pause for about a second. You can always type below.</p>
           </div>
         )}
 

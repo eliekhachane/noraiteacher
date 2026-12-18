@@ -502,7 +502,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
             silenceSinceRef.current = null;
           } else if (speechDetectedRef.current && silenceSinceRef.current === null) {
             silenceSinceRef.current = Date.now();
-          } else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 1100) {
+          } else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 900) {
             silenceSinceRef.current = null;
             finalizeRecording();
           }
@@ -558,50 +558,12 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     streamRef.current = stream;
     startVisualizer(stream);
 
+    // Universal path: MediaRecorder + cloud STT in EVERY browser.
+    // Native SpeechRecognition varies by browser/vendor service (it silently
+    // fails on Firefox, Android and iOS). Using one cloud path guarantees
+    // identical conversation behaviour everywhere.
     const Constructor = getRecognitionConstructor();
-    if (Constructor) {
-      patchDiagnostics({ engine: "native-speech-recognition" });
-      const recognition = new Constructor();
-      recognition.lang = language;
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      recognition.onresult = (event) => {
-        let interim = "";
-        for (let index = event.resultIndex; index < event.results.length; index += 1) {
-          const result = event.results[index];
-          const transcript = result[0]?.transcript ?? "";
-          if (result.isFinal) void handleUserText(transcript);
-          else interim += transcript;
-        }
-        setUserPartial(interim);
-      };
-      recognition.onerror = (event) => {
-        if (event.error === "no-speech" || event.error === "aborted") return;
-        const message =
-          event.error === "not-allowed" || event.error === "service-not-allowed"
-            ? "Microphone access was denied. Allow it in your browser settings, then try again."
-            : `Speech recognition error: ${event.error ?? "unknown"}`;
-        patchDiagnostics({ lastError: message, lastErrorCategory: "capture" });
-        setError(message);
-      };
-      recognition.onend = () => {
-        if (!stoppedRef.current && !speakingRef.current) {
-          restartTimerRef.current = window.setTimeout(startRecognition, 200);
-        }
-      };
-      recognitionRef.current = recognition;
-      try {
-        recognition.start();
-      } catch {
-        /* already started */
-      }
-      transition("listening");
-      return true;
-    }
-
-    // Firefox / mobile Safari: no native recognition — use MediaRecorder + cloud STT.
-    patchDiagnostics({ engine: "media-recorder-cloud-stt" });
+    patchDiagnostics({ engine: Constructor ? "native-speech-recognition" : "media-recorder-cloud-stt" });
     startRecording();
     return true;
   }, [
