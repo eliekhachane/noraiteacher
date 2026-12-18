@@ -6,7 +6,9 @@ export const dynamic = "force-dynamic";
 
 async function transcribeWithGroq(audio: Blob): Promise<{ text?: string; error?: string; status: number }> {
   const form = new FormData();
-  form.append("file", audio, "audio.webm");
+  // Preserve the original filename/format from the incoming audio
+  const originalName: string = (audio as any).name || "audio.webm";
+  form.append("file", audio, originalName);
   form.append("model", serverConfig.groqSttModel);
   form.append("response_format", "json");
   const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -26,7 +28,9 @@ async function transcribeWithGroq(audio: Blob): Promise<{ text?: string; error?:
 
 async function transcribeWithOpenRouter(audio: Blob): Promise<{ text?: string; error?: string; status: number }> {
   const out = new FormData();
-  out.append("file", audio, "audio.webm");
+  // Preserve the original filename/format from the incoming audio
+  const originalName: string = (audio as any).name || "audio.webm";
+  out.append("file", audio, originalName);
   out.append("model", serverConfig.openrouterSttModel);
   const response = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
     method: "POST",
@@ -46,10 +50,20 @@ async function transcribeWithOpenRouter(audio: Blob): Promise<{ text?: string; e
 export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
-    const audio = form.get("audio");
-    if (!(audio instanceof Blob)) {
-      return NextResponse.json({ error: "Missing audio file." }, { status: 400 });
+    const raw: any = form.get("audio");
+    // Coerce into a Blob we can work with
+    const audio: Blob = (raw && raw instanceof Blob) ? raw : (raw && raw instanceof File) ? raw.slice() : new Blob();
+    if (!audio || audio.size === 0) {
+      return NextResponse.json({ error: "Missing or empty audio file." }, { status: 400 });
     }
+    // DEBUG: log audio properties
+    console.log("TRANSCRIBE DEBUG: audio size=" + audio.size + " bytes, type=" + audio.type + ", name=" + ((audio as any).name || "unnamed"));
+    // Also read first 4 bytes (header) to check format - convert Blob to ArrayBuffer first
+    const buffer = await audio.arrayBuffer();
+    const arr = new Uint8Array(buffer);
+    const header = arr.slice(0, 4);
+    const headerStr = Array.from(header).map(b => b.toString(16).padStart(2,'0')).join(' ');
+    console.log("TRANSCRIBE DEBUG: audio header bytes (first 4): " + headerStr);
 
     // Prefer Groq (free tier, fast, reliable). Fallback to OpenRouter STT.
     if (serverConfig.groqApiKey) {

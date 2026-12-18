@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, Database, Download, KeyRound, LogIn, LogOut, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Activity, Check, Database, Download, KeyRound, LogIn, LogOut, Settings2, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { clearAll, getState, saveProfile, useStore } from "@/lib/store";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -222,6 +222,12 @@ export default function SettingsPage() {
           <section className="card p-6">
             <h2 className="text-base font-bold">Account</h2>
             <AuthPanel />
+          </section>
+
+          <section className="card p-6">
+            <h2 className="flex items-center gap-2 text-base font-bold"><Activity size={18} className="text-brand" /> Voice diagnostics</h2>
+            <p className="mt-2 text-xs text-muted">Test microphone, speech recognition, backend, AI, TTS and playback — then export a report.</p>
+            <Link href="/settings/diagnostics" className="btn btn-ghost mt-4">Open diagnostic center</Link>
           </section>
 
           <section className="card p-6">

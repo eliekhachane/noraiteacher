@@ -161,8 +161,8 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     conversationIdRef.current = id;
     startedAtRef.current = Date.now();
     recordVoiceSession();
-    await voice.start();
-    if (voice.status === "error") {
+    const ok = await voice.start();
+    if (!ok) {
       endConversation(id);
       conversationIdRef.current = null;
     }
@@ -298,12 +298,12 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
           <div className="relative mt-5 flex gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
             <AlertCircle size={18} className="shrink-0 text-accent" />
             <div>
-              <p className="font-semibold">Voice session could not start</p>
+              <p className="font-semibold">Voice session problem</p>
               <p className="mt-1 text-muted">{voice.error}</p>
               <p className="mt-2 text-xs text-muted">
                 {provider === "openai"
                   ? "Check OPENAI_API_KEY on the server (or add a key in Settings), and allow microphone access."
-                  : "Allow microphone access in Chrome or Edge, or type a message below. The tutor reply uses the configured cloud provider."}
+                  : "Nora will recover automatically. If it keeps happening, run the Voice Diagnostic from Settings, or type your message below."}
               </p>
             </div>
           </div>
