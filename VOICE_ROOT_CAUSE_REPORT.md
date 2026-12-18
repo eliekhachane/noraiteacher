@@ -94,7 +94,19 @@ Runs 12 real tests (no mocks): browser/OS detection, HTTPS, microphone API, perm
 
 Coerces whatever `FormData` provides into a `Blob`, preserves the original filename/format, and logs audio size/type/header for troubleshooting.
 
-## 6. Verification status
+## 6. Second-pass findings from production request logs (2026-12-18)
+
+After the first rewrite, direct analysis of Vercel request records revealed two concrete failures that explained the continued report "Chrome works, Firefox/mobile does not":
+
+1. **No `/api/transcribe` request was ever made from Firefox or mobile.** Zero transcribe calls appeared in the request log for those user agents. The cause: Android Chrome (and any browser exposing `SpeechRecognition`) took the native Web Speech path, which silently failed (no-speech/aborted errors were ignored) and never fell back. Firefox never reached cloud STT. The microphone visualiser kept animating from `getUserMedia`, which is why it looked like capture worked.
+   - **Fix:** cloud STT (`MediaRecorder` + `/api/transcribe`) is now the **universal** path in every browser. No browser-specific recognition service is used. Same flow in Chrome, Firefox, Android and iOS.
+
+2. **Server TTS was broken for the default voice.** Direct API tests showed `POST /api/tts` with the default voice `marin` returned `400 "Reference not found"` / `502`; only `alloy` works with the free `fish-audio/s3-pro:free` model. Since Firefox has no local speech voices, its fallback audio never played.
+   - **Fix:** `/api/tts` now tries the requested voice, then automatically retries with `alloy`. Verified: `marin` request now returns `200` with 237 KB `audio/mpeg`.
+
+Also observed: Firefox served `/sw.js` with `304`, meaning a cached service worker was in use. The cache version was bumped to `v7` to force fresh code on mobile/PWA clients.
+
+## 7. Verification status
 
 | Test | Result |
 |---|---|
