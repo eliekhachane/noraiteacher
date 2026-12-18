@@ -515,6 +515,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     }
   }, [finalizeRecording]);
 
+  const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+
   const start = useCallback(async () => {
     setError(null);
     stoppedRef.current = false;
@@ -527,6 +529,15 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       const ctx = new AudioContext();
       if (ctx.state === "suspended") await ctx.resume();
       audioContextRef.current = ctx;
+    } catch {
+      /* optional */
+    }
+
+    // Unlock HTMLAudioElement playback inside the user gesture so the
+    // server-TTS fallback can play later on Firefox/iOS (autoplay policies).
+    try {
+      const unlock = new Audio(SILENT_WAV);
+      void unlock.play().catch(() => undefined);
     } catch {
       /* optional */
     }

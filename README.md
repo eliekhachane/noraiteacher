@@ -23,6 +23,12 @@ Nora is an online AI English teacher focused on voice-first practice, real corre
 
 No Ollama, no WebLLM, no in-browser model inference, no local backend/database in production.
 
+## Voice architecture & troubleshooting
+
+Each voice layer is independent: audio capture, speech recognition (native Web Speech API on Chrome/Edge, MediaRecorder + cloud STT on Firefox/mobile), AI reply (`/api/tutor`), and text-to-speech (browser SpeechSynthesis with a server `/api/tts` fallback). A state machine with watchdog timers prevents stuck states. See `VOICE_ROOT_CAUSE_REPORT.md` for the full diagnosis.
+
+If voice fails on any browser or device, open **Settings → Voice Diagnostic Center** (`/settings/diagnostics`), run **Run complete voice diagnostic**, and export the report. It tests real microphone, capture, backend, AI, TTS, playback and network — with no mocked results and no secrets in the export.
+
 ## Setup
 
 See:
@@ -30,6 +36,8 @@ See:
 - `TECHNICAL_ARCHITECTURE.md`
 - `AI_PROVIDER_COMPARISON.md`
 - `API_COST_ESTIMATE.md`
+- `COMPETITIVE_ANALYSIS.md`
+- `VOICE_ROOT_CAUSE_REPORT.md`
 - `PROJECT_STATUS.md`
 
 Quick local run:
