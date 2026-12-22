@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     "Speak naturally, get instant corrections, and build real fluency with Nora, the AI English teacher that remembers your progress.",
   manifest: "/manifest.webmanifest",
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }], apple: "/icon.svg" },
   appleWebApp: { capable: true, title: "Nora", statusBarStyle: "black-translucent" },
 };
 
