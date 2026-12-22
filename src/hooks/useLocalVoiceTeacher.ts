@@ -189,6 +189,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const discardRecordingRef = useRef(false);
   const silenceSinceRef = useRef<number | null>(null);
   const speechDetectedRef = useRef(false);
+  const noiseFloorRef = useRef(0.004);
   const recognitionRef = useRef<RecognitionInstance | null>(null);
   const startRecordingRef = useRef<() => void>(() => {});
   const profileRef = useRef(profile);
@@ -471,7 +472,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     speechDetectedRef.current = false;
     transition("listening");
     // Hard ceiling: never record forever, and never leave the UI stuck in listening.
-    armWatchdog(12000, () => finalizeRecording());
+    armWatchdog(8000, () => finalizeRecording());
   }, [armWatchdog, fail, finalizeRecording, handleRecordingStop, transition]);
 
   startRecordingRef.current = startRecording;
@@ -495,14 +496,18 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         }
         const level = Math.min(1, Math.sqrt(sum / buffer.length) * 4);
         setMicLevel(level);
+        // Adaptive noise floor: prevents constant background noise from
+        // blocking silence detection on phones and Firefox.
+        noiseFloorRef.current = Math.min(0.05, Math.max(0.002, noiseFloorRef.current * 0.995 + level * 0.005));
+        const speechThreshold = Math.max(0.012, noiseFloorRef.current * 2.2);
         // Natural turn-taking: finalize after a short pause once speech was detected.
         if (!recognitionRef.current && recorderRef.current?.state === "recording") {
-          if (level > 0.006) {
+          if (level > speechThreshold) {
             speechDetectedRef.current = true;
             silenceSinceRef.current = null;
           } else if (speechDetectedRef.current && silenceSinceRef.current === null) {
             silenceSinceRef.current = Date.now();
-          } else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 900) {
+          } else if (silenceSinceRef.current && Date.now() - silenceSinceRef.current > 800) {
             silenceSinceRef.current = null;
             finalizeRecording();
           }
@@ -616,6 +621,13 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     if (lastReplyRef.current) speak(lastReplyRef.current);
   }, [speak]);
 
+  // Manual turn submission: guarantees the user can send a recording at any
+  // time even if ambient noise defeats automatic silence detection.
+  const sendNow = useCallback(() => {
+    if (stoppedRef.current || speakingRef.current) return;
+    finalizeRecording();
+  }, [finalizeRecording]);
+
   const sendText = useCallback(
     (text: string) => {
       if (!text.trim() || stoppedRef.current) return false;
@@ -651,6 +663,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     stop,
     interrupt,
     repeat,
+    sendNow,
     sendText,
     setLanguage,
     language,

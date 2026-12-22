@@ -250,6 +250,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
         {active && (
           <div className="relative mt-6 flex flex-wrap justify-center gap-2">
+            {provider !== "openai" && voice.status === "listening" && (
+              <button className="btn btn-primary" onClick={speechVoice.sendNow}><Send size={16} /> Send what I said</button>
+            )}
             <button className="btn btn-ghost" onClick={voice.interrupt}><ArrowDownUp size={16} /> Interrupt</button>
             <button className="btn btn-ghost" onClick={voice.repeat}><Repeat2 size={16} /> Repeat</button>
             <button className="btn btn-ghost" onClick={handleStop}><PhoneOff size={16} /> Stop</button>
