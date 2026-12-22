@@ -34,6 +34,7 @@ interface LiveTranscriptProps {
   thinking: boolean;
   profile: LearnerProfile;
   speakingRate: number;
+  suggestion?: string | null;
   onSend: (text: string) => void;
   onClear: () => void;
 }
@@ -43,6 +44,7 @@ export function LiveTranscript({
   thinking,
   profile,
   speakingRate,
+  suggestion,
   onSend,
   onClear,
 }: LiveTranscriptProps) {
@@ -275,6 +277,12 @@ export function LiveTranscript({
 
       {/* Composer */}
       <div className="border-t border-border bg-surface2/40 px-4 py-3 sm:px-5">
+        {suggestion && !thinking && (
+          <div className="mb-3">
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Suggested reply</p>
+            <button type="button" className="rounded-full border border-brand/25 bg-brand/10 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/15" onClick={() => submit(suggestion)}>{suggestion}</button>
+          </div>
+        )}
         <form
           className="flex items-end gap-2"
           onSubmit={(event) => {

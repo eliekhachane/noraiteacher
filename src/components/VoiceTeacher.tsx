@@ -83,6 +83,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [provider, setProvider] = useState<"openai" | "openrouter">("openrouter");
   const [providerChecked, setProviderChecked] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
 
   useEffect(() => {
     void fetch("/api/health")
@@ -189,6 +190,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       startedAtRef.current = Date.now();
     }
     const id = conversationIdRef.current;
+    setSuggestion(null);
     if (provider === "openai" && !active) {
       setNotice("For OpenAI Realtime voice, press Start first. You can also keep typing here.");
     }
@@ -197,10 +199,11 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       void (async () => {
         appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
         try {
-          const reply = (await askTutor("chat", profile, text)) as { answerEn?: string };
+          const reply = (await askTutor("chat", profile, text)) as { answerEn?: string; followUp?: string };
           const answer = reply.answerEn ?? "";
           if (answer) {
             appendMessage(id, { id: uid(), role: "assistant", text: answer, timestamp: Date.now(), scenario });
+            if (typeof reply.followUp === "string" && reply.followUp.trim()) setSuggestion(reply.followUp.trim());
             try {
               window.speechSynthesis.cancel();
               const u = new SpeechSynthesisUtterance(answer);
@@ -227,6 +230,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       // Ref changes alone do not re-render; force the transcript to recompute.
       setTranscriptVersion((v) => v + 1);
     }
+    setSuggestion(null);
     setNotice(null);
   }
 
@@ -431,6 +435,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
           thinking={Boolean(correcting) || voice.status === "thinking"}
           profile={profile}
           speakingRate={profile.speakingRate}
+          suggestion={suggestion}
           onSend={handleSendText}
           onClear={handleClearTranscript}
         />
