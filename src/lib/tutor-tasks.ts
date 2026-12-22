@@ -5,7 +5,8 @@ export type TutorTask =
   | "assess"
   | "explain"
   | "pronunciation"
-  | "chat";
+  | "chat"
+  | "madeForYou";
 
 const OBJECT = (properties: Record<string, unknown>, required: string[]) => ({
   type: "object",
@@ -83,6 +84,23 @@ export const TUTOR_SCHEMAS: Record<TutorTask, Record<string, unknown>> = {
     { answerEn: STR, answerAr: STR, keyVocabulary: ARR_STR, followUp: STR },
     ["answerEn", "answerAr", "keyVocabulary", "followUp"],
   ),
+  madeForYou: OBJECT(
+    {
+      title: STR,
+      focus: STR,
+      explanationAr: STR,
+      drills: {
+        type: "array",
+        items: OBJECT(
+          { prompt: STR, example: STR, hintAr: STR },
+          ["prompt", "example", "hintAr"],
+        ),
+      },
+      challenge: STR,
+      followUp: STR,
+    },
+    ["title", "focus", "explanationAr", "drills", "challenge", "followUp"],
+  ),
 };
 
 export const TASK_INSTRUCTIONS: Record<TutorTask, string> = {
@@ -100,4 +118,6 @@ export const TASK_INSTRUCTIONS: Record<TutorTask, string> = {
     "You are a pronunciation coach. Compare the intended sentence with what the learner said. Score 0-100, list likely issues, concrete tips, the most stressed word, and one practice sentence.",
   chat:
     "You are Nora, an English teacher. 'answerEn' is your spoken reply in English adapted to the learner's level. 'answerAr' is a brief Arabic gist. 'keyVocabulary' lists 1-3 useful words. 'followUp' is one short question that continues the conversation.",
+  madeForYou:
+    "You are Nora, a personal English coach. Build a SHORT personalized lesson from the learner's real mistakes and due vocabulary. 'title' is a friendly lesson name. 'focus' names the single most useful skill to fix. 'explanationAr' is a simple Arabic explanation of the focus. 'drills' has exactly 3 short speaking or phrasing prompts, each with a natural 'example' answer and a short 'hintAr'. 'challenge' is one realistic speaking task using the target language. 'followUp' is one encouraging question. Keep everything at the learner's CEFR level.",
 };

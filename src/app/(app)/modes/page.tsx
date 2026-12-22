@@ -1,10 +1,11 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { BookOpen, Camera, Clapperboard, Flame, MessageCircle, MessagesSquare, Mic, PenLine, Swords, UserRound, BookText, AudioLines, Library } from "lucide-react";
+import { BookOpen, Camera, Clapperboard, Flame, MessageCircle, MessagesSquare, Mic, PenLine, Sparkles, Swords, Target, UserRound, BookText, AudioLines, Library } from "lucide-react";
 
 const MODES = [
   { href: "/speak", title: "Call Mode", desc: "Voice call with Nora. Speak naturally and get real-time coaching.", icon: Mic, color: "from-brand to-cyanx" },
+  { href: "/for-you", title: "Made for You", desc: "A personal lesson built from your real mistakes and words due for review.", icon: Target, color: "from-pink-500 to-violet-500" },
   { href: "/practice", title: "Chat Mode", desc: "Text chat with Nora for quick practice and corrections.", icon: MessageCircle, color: "from-emerald-500 to-teal-500" },
   { href: "/simulations", title: "Roleplays", desc: "Practice real-life situations like interviews, travel, and meetings.", icon: Clapperboard, color: "from-orange-500 to-rose-500" },
   { href: "/characters", title: "Characters", desc: "Talk with different AI characters and personalities.", icon: UserRound, color: "from-fuchsia-500 to-pink-500" },

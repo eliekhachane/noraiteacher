@@ -5,10 +5,13 @@ import {
   AlertCircle,
   ArrowDownUp,
   Loader2,
+  Maximize2,
   Mic,
+  Minimize2,
   PhoneOff,
   Repeat2,
   Send,
+  Shuffle,
   Sparkles,
 } from "lucide-react";
 import { LiveTranscript } from "@/components/LiveTranscript";
@@ -79,6 +82,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [transcriptVersion, setTranscriptVersion] = useState(0);
   const [provider, setProvider] = useState<"openai" | "openrouter">("openrouter");
   const [providerChecked, setProviderChecked] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
 
   useEffect(() => {
     void fetch("/api/health")
@@ -226,18 +230,44 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     setNotice(null);
   }
 
+  const QUICK_TOPICS = [
+    "Introduce yourself to me",
+    "Help me order food at a restaurant",
+    "Interview me for a job",
+    "Let's talk about my day",
+    "Correct my English while we chat",
+  ];
+
+  function handleSurprise() {
+    const pick = SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)] ?? SCENARIOS[0];
+    const starters: Record<string, string> = {
+      everyday: "Surprise me with a fun everyday conversation topic.",
+      business: "Let's roleplay a business meeting. You start.",
+      interview: "Interview me for a job. Ask the first question.",
+      presentation: "I need to practice a short presentation. Help me start.",
+      travel: "Let's roleplay a travel situation. You pick the place.",
+      social: "Start a friendly social conversation with me.",
+      service: "Let's roleplay a customer service situation. You be the staff.",
+      "it-tech": "Ask me about an IT problem I need to solve.",
+      "it-networking": "Let's roleplay a network or cybersecurity issue at work.",
+      "it-servers": "Let's talk about servers or storage at work. Ask me a question.",
+    };
+    setScenario(pick.id);
+    handleSendText(starters[pick.id] ?? QUICK_TOPICS[Math.floor(Math.random() * QUICK_TOPICS.length)]);
+  }
+
   void transcriptVersion; // forces recomputation after clearing the transcript
   const messages = conversationIdRef.current
     ? state.conversations.find((item) => item.id === conversationIdRef.current)?.messages ?? []
     : [];
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-      <section className="card relative overflow-hidden p-6 sm:p-8">
+    <div className={cn("grid gap-6", focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[1.35fr_1fr]")}>
+      <section className={cn("card relative overflow-hidden p-6 sm:p-8", focusMode && "min-h-[72vh]")}>
         <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-brand/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-cyanx/10 blur-3xl" />
 
-        <div className="relative flex items-center justify-between">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand to-cyanx text-white shadow-lg">
               <Sparkles size={22} />
@@ -252,15 +282,26 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
               )}
             </div>
           </div>
-          <div
-            className={cn(
-              "chip",
-              voice.status === "listening" && "!border-success/40 !text-success",
-              voice.status === "speaking" && "!border-cyanx/40 !text-cyanx",
-            )}
-          >
-            <span className={cn("h-2 w-2 rounded-full", active ? "bg-success animate-pulse" : "bg-muted")} />
-            {STATUS_LABEL[voice.status]}
+          <div className="flex items-center gap-2">
+            <div
+              className={cn(
+                "chip",
+                voice.status === "listening" && "!border-success/40 !text-success",
+                voice.status === "speaking" && "!border-cyanx/40 !text-cyanx",
+              )}
+            >
+              <span className={cn("h-2 w-2 rounded-full", active ? "bg-success animate-pulse" : "bg-muted")} />
+              {STATUS_LABEL[voice.status]}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost !px-2 !py-2"
+              onClick={() => setFocusMode((v) => !v)}
+              aria-label={focusMode ? "Show transcript" : "Focus on call"}
+              title={focusMode ? "Show transcript" : "Focus on call"}
+            >
+              {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
           </div>
         </div>
 
@@ -305,12 +346,31 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
         )}
 
         <div className="relative mt-6">
-          <label className="label" htmlFor="scenario">Conversation scenario</label>
-          <select id="scenario" className="input" value={scenario} onChange={(event) => setScenario(event.target.value)} disabled={active}>
+          <div className="flex items-end justify-between gap-3">
+            <label className="label mb-0" htmlFor="scenario">Conversation scenario</label>
+            <button type="button" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline" onClick={handleSurprise} disabled={voice.status === "connecting" || voice.status === "ending"}>
+              <Shuffle size={13} /> Surprise me
+            </button>
+          </div>
+          <select id="scenario" className="input mt-2" value={scenario} onChange={(event) => setScenario(event.target.value)} disabled={active}>
             {SCENARIOS.map((item) => (
               <option key={item.id} value={item.id}>{item.label} — {item.labelAr}</option>
             ))}
           </select>
+          {!active && messages.length === 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {QUICK_TOPICS.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  className="rounded-full border border-border bg-surface2/70 px-3 py-1.5 text-[11px] font-medium text-muted transition hover:border-brand/40 hover:text-foreground"
+                  onClick={() => handleSendText(topic)}
+                >
+                  {topic}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {provider !== "openai" && (
@@ -365,14 +425,16 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
         )}
       </section>
 
-      <LiveTranscript
-        messages={messages}
-        thinking={Boolean(correcting) || voice.status === "thinking"}
-        profile={profile}
-        speakingRate={profile.speakingRate}
-        onSend={handleSendText}
-        onClear={handleClearTranscript}
-      />
+      <div className={cn(focusMode && "mx-auto w-full max-w-2xl")}>
+        <LiveTranscript
+          messages={focusMode ? messages.slice(-6) : messages}
+          thinking={Boolean(correcting) || voice.status === "thinking"}
+          profile={profile}
+          speakingRate={profile.speakingRate}
+          onSend={handleSendText}
+          onClear={handleClearTranscript}
+        />
+      </div>
     </div>
   );
 }

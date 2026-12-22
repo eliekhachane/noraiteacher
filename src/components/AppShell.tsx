@@ -19,6 +19,7 @@ import {
   PenLine,
   Settings,
   Sparkles,
+  Target,
   TrendingUp,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -33,6 +34,7 @@ const NAV = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/speak", label: "Nora Live", icon: Mic, highlight: true },
+      { href: "/for-you", label: "Made for You", icon: Target },
       { href: "/modes", label: "Learning Modes", icon: Sparkles },
       { href: "/practice", label: "Chat Mode", icon: MessageCircle },
     ],

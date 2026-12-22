@@ -4,10 +4,11 @@ import Link from "next/link";
 import { ArrowRight, MessageCircle, Mic, Clapperboard, BookOpen, Library, Sparkles, Flame, CheckCircle2, TrendingUp } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { useStore } from "@/lib/store";
-import { todayKey } from "@/lib/utils";
+import { cn, todayKey } from "@/lib/utils";
 
 const MODES = [
   { href: "/speak", title: "Call Mode", desc: "Talk with Nora by voice", icon: Mic, accent: "bg-brand/12 text-brand" },
+  { href: "/for-you", title: "Made for You", desc: "Lessons from your mistakes", icon: Sparkles, accent: "bg-pink-500/12 text-pink-500" },
   { href: "/practice", title: "Chat Mode", desc: "Practice by texting", icon: MessageCircle, accent: "bg-emerald-500/12 text-emerald-500" },
   { href: "/simulations", title: "Roleplays", desc: "Real-life situations", icon: Clapperboard, accent: "bg-orange-500/12 text-orange-500" },
   { href: "/grammar", title: "Grammar", desc: "Fix your mistakes", icon: BookOpen, accent: "bg-amber-500/12 text-amber-500" },
@@ -107,11 +108,26 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="card p-6">
-            <h2 className="text-base font-bold">Why Nora feels different</h2>
-            <div className="mt-4 space-y-4 text-sm">
-              <div><p className="font-semibold">Immersive conversations</p><p className="text-muted">Practice real speaking, not just quizzes.</p></div>
-              <div><p className="font-semibold">Real-time feedback</p><p className="text-muted">Get corrections, natural alternatives, and Arabic explanations.</p></div>
-              <div><p className="font-semibold">Personalized to you</p><p className="text-muted">Nora adapts to your level, goals, and mistakes.</p></div>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand">Your daily path</p>
+            <h2 className="mt-1 text-base font-bold">Learn · Practise · Apply</h2>
+            <p className="mt-1 text-xs text-muted">Three small steps that turn new phrases into real speech.</p>
+            <div className="mt-4 space-y-3">
+              {[
+                { step: "1", title: "Learn", desc: "Pick up natural phrases", href: "/vocabulary", done: (state.vocabulary.some((v) => v.createdAt >= new Date(today + "T00:00:00").getTime())) },
+                { step: "2", title: "Practise", desc: "Drill your weak spots", href: "/for-you", done: percent >= 50 },
+                { step: "3", title: "Apply", desc: "Speak with Nora", href: "/speak", done: (progress?.messagesSpoken ?? 0) > 0 },
+              ].map((item) => (
+                <Link key={item.step} href={item.href} className="flex items-center gap-3 rounded-2xl border border-border bg-surface2/50 p-3 transition hover:border-brand/40">
+                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-bold", item.done ? "bg-success/15 text-success" : "bg-brand/15 text-brand")}>
+                    {item.done ? <CheckCircle2 size={16} /> : item.step}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold">{item.title}</p>
+                    <p className="text-xs text-muted">{item.desc}</p>
+                  </div>
+                  <ArrowRight size={15} className="text-muted" />
+                </Link>
+              ))}
             </div>
           </div>
         </section>
