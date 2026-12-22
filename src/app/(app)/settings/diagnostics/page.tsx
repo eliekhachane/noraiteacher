@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Activity, AlertTriangle, CheckCircle2, Download, Loader2, Play, XCircle } from "lucide-react";
+import { getLastVoiceDiagnostics } from "@/hooks/useLocalVoiceTeacher";
 import { cn } from "@/lib/utils";
 
 type Status = "PASS" | "FAIL" | "NOT TESTED";
@@ -51,10 +52,12 @@ export default function DiagnosticsPage() {
   const [results, setResults] = useState<TestResult[]>(initial);
   const [running, setRunning] = useState(false);
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
+  const [liveVoice, setLiveVoice] = useState(() => getLastVoiceDiagnostics());
 
   const runDiagnostic = useCallback(async () => {
     setRunning(true);
     setFinishedAt(null);
+    setLiveVoice(getLastVoiceDiagnostics());
     const next = initial.map((r) => ({ ...r }));
     setResults(next);
     const commit = () => setResults([...next]);
@@ -202,6 +205,7 @@ export default function DiagnosticsPage() {
       secureContext: window.isSecureContext,
       online: navigator.onLine,
       results: results.map(({ name, status, detail, latencyMs }) => ({ name, status, detail, latencyMs })),
+      lastVoiceSession: liveVoice,
       note: "This report contains no API keys, tokens, or personal data.",
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -262,6 +266,20 @@ export default function DiagnosticsPage() {
           ))}
         </div>
       </section>
+
+      {liveVoice.timestamp > 0 && (
+        <section className="card p-5">
+          <h2 className="text-sm font-bold">Last live voice session</h2>
+          <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+            <p><span className="text-muted">Phase:</span> <strong>{liveVoice.phase}</strong></p>
+            <p><span className="text-muted">Recognition:</span> {liveVoice.engine}</p>
+            <p><span className="text-muted">Speech output:</span> {liveVoice.ttsEngine}</p>
+            <p><span className="text-muted">AI latency:</span> {liveVoice.lastLatencyMs != null ? `${liveVoice.lastLatencyMs} ms` : "—"}</p>
+            <p><span className="text-muted">Last heard:</span> {liveVoice.lastTranscript || "—"}</p>
+            <p><span className="text-muted">Last error:</span> {liveVoice.lastError ? `${liveVoice.lastErrorCategory}: ${liveVoice.lastError}` : "none"}</p>
+          </div>
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Link href="/speak" className="btn btn-primary">Open Nora Live</Link>

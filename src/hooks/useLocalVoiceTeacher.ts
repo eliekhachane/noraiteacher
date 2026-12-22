@@ -149,6 +149,16 @@ const PHASE_TO_STATUS: Record<VoicePhase, VoiceStatus> = {
   error: "error",
 };
 
+// Read-only snapshot of the most recent voice session for the Diagnostic Center.
+let lastVoiceDiagnostics: VoiceDiagnostics = {
+  phase: "idle", engine: "none", ttsEngine: "none", lastError: null,
+  lastErrorCategory: null, lastTranscript: "", lastResponse: "",
+  lastLatencyMs: null, sttAttempts: 0, retryCount: 0, timestamp: 0,
+};
+export function getLastVoiceDiagnostics(): VoiceDiagnostics {
+  return lastVoiceDiagnostics;
+}
+
 const INITIAL_DIAGNOSTICS: VoiceDiagnostics = {
   phase: "idle",
   engine: "none",
@@ -183,6 +193,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const audioContextRef = useRef<AudioContext | null>(null);
   const restartTimerRef = useRef<number | null>(null);
   const watchdogRef = useRef<number | null>(null);
+  const heartbeatRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const finalizingRef = useRef(false);
@@ -198,7 +209,11 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   callbacksRef.current = callbacks;
 
   const patchDiagnostics = useCallback((patch: Partial<VoiceDiagnostics>) => {
-    setDiagnostics((previous) => ({ ...previous, ...patch, timestamp: Date.now() }));
+    setDiagnostics((previous) => {
+      const next = { ...previous, ...patch, timestamp: Date.now() };
+      lastVoiceDiagnostics = next;
+      return next;
+    });
   }, []);
 
   const clearWatchdog = useCallback(() => {
@@ -231,6 +246,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const fail = useCallback(
     (message: string, category: VoiceErrorCategory) => {
       clearWatchdog();
+      if (heartbeatRef.current !== null) { window.clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+      stoppedRef.current = true;
       turnInFlightRef.current = false;
       speakingRef.current = false;
       setError(message);
@@ -570,6 +587,15 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     const Constructor = getRecognitionConstructor();
     patchDiagnostics({ engine: Constructor ? "native-speech-recognition" : "media-recorder-cloud-stt" });
     startRecording();
+
+    // Heartbeat: guarantees the conversation never dies silently after TTS
+    // or a failed transition. If we are idle-listening with no active recorder,
+    // restart capture immediately.
+    if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
+    heartbeatRef.current = window.setInterval(() => {
+      if (stoppedRef.current || speakingRef.current || turnInFlightRef.current || finalizingRef.current) return;
+      if (recorderRef.current?.state !== "recording") startRecordingRef.current();
+    }, 1500);
     return true;
   }, [
     armWatchdog,
@@ -587,6 +613,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const stop = useCallback(() => {
     stoppedRef.current = true;
     clearWatchdog();
+    if (heartbeatRef.current !== null) { window.clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
     if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     recognitionRef.current?.stop();
@@ -641,6 +668,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     () => () => {
       stoppedRef.current = true;
       clearWatchdog();
+      if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
       recognitionRef.current?.stop();
       window.speechSynthesis.cancel();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
