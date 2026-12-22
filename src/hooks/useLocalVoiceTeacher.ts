@@ -117,8 +117,13 @@ async function transcribeBlob(blob: Blob, ext: string, mimeType?: string): Promi
   const timer = setTimeout(() => controller.abort(), 25000);
   try {
     const res = await fetch("/api/transcribe", { method: "POST", body: form, signal: controller.signal });
-    const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
-    if (!res.ok) throw new Error(data.error || `Transcription failed (${res.status})`);
+    const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
+    if (!res.ok) {
+      const err = new Error(data.error || `Transcription failed (${res.status})`) as Error & { status?: number; code?: string };
+      err.status = res.status;
+      err.code = data.code;
+      throw err;
+    }
     const text = (data.text || "").trim();
     if (text) return text;
     // Some phone mics need a moment to settle. Retry once with a fresh FormData.
@@ -126,8 +131,13 @@ async function transcribeBlob(blob: Blob, ext: string, mimeType?: string): Promi
     const retry = new FormData();
     retry.append("audio", blob, `audio.${determinedExt}`);
     const res2 = await fetch("/api/transcribe", { method: "POST", body: retry, signal: controller.signal });
-    const data2 = (await res2.json().catch(() => ({}))) as { text?: string; error?: string };
-    if (!res2.ok) throw new Error(data2.error || `Transcription failed (${res2.status})`);
+    const data2 = (await res2.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
+    if (!res2.ok) {
+      const err = new Error(data2.error || `Transcription failed (${res2.status})`) as Error & { status?: number; code?: string };
+      err.status = res2.status;
+      err.code = data2.code;
+      throw err;
+    }
     return (data2.text || "").trim();
   } finally {
     clearTimeout(timer);
@@ -447,7 +457,12 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         await handleUserText(text);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
-        fail(`Voice transcription failed: ${message}. You can type your message below.`, "stt");
+        const rateLimited = /rate limit|429|RATE_LIMITED/i.test(message);
+        if (rateLimited) {
+          fail("Voice transcription hit today's free speech-to-text limit. You can keep chatting by typing below, or try again later / add a Groq or OpenAI key in Settings.", "stt");
+        } else {
+          fail(`Voice transcription failed: ${message}. You can type your message below.`, "stt");
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
