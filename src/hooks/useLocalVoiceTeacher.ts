@@ -192,11 +192,14 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const [userPartial, setUserPartial] = useState("");
   const [assistantPartial, setAssistantPartial] = useState("");
   const [language, setLanguage] = useState("en-US");
+  const languageRef = useRef(language);
+  useEffect(() => { languageRef.current = language; }, [language]);
   const [sessionId] = useState<string | null>("speech");
   const [diagnostics, setDiagnostics] = useState<VoiceDiagnostics>(INITIAL_DIAGNOSTICS);
 
   const phaseRef = useRef<VoicePhase>("idle");
   const stoppedRef = useRef(true);
+  const preferNativeSttRef = useRef(false);
   const speakingRef = useRef(false);
   const turnInFlightRef = useRef(false);
   const lastReplyRef = useRef("");
@@ -216,6 +219,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const recognitionRef = useRef<RecognitionInstance | null>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const startRecordingRef = useRef<() => void>(() => {});
+  const startNativeRecognitionOnceRef = useRef<() => void>(() => {});
   const profileRef = useRef(profile);
   const callbacksRef = useRef(callbacks);
   profileRef.current = profile;
@@ -292,10 +296,13 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     if (stoppedRef.current) return;
     transition("listening");
     restartTimerRef.current = window.setTimeout(() => {
-      if (!stoppedRef.current) {
-        if (recognitionRef.current) startRecognition();
-        else startRecordingRef.current();
+      if (stoppedRef.current) return;
+      if (preferNativeSttRef.current) {
+        startNativeRecognitionOnceRef.current();
+        return;
       }
+      if (recognitionRef.current) startRecognition();
+      else startRecordingRef.current();
     }, 400);
   }, [clearWatchdog, transition]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -425,6 +432,68 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     }
   }, []);
 
+  const startNativeRecognitionOnce = useCallback(() => {
+    const Recognition = getRecognitionConstructor();
+    if (!Recognition || stoppedRef.current || speakingRef.current || turnInFlightRef.current) return;
+    // Stop any active recorder; native recognition takes over.
+    stopRecorder(true);
+    const rec = new Recognition();
+    recognitionRef.current = rec;
+    rec.lang = languageRef.current || "en-US";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let finalText = "";
+    rec.onresult = (event: RecognitionEvent) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const text = result?.[0]?.transcript ?? "";
+        if (result?.isFinal) finalText += text;
+        else interim += text;
+      }
+      const combined = (finalText || interim).trim();
+      if (combined) {
+        setUserPartial(combined);
+      }
+    };
+    rec.onerror = (event: { error?: string }) => {
+      if (stoppedRef.current) return;
+      const code = event?.error || "unknown";
+      // no-speech/aborted are recoverable - restart.
+      if (code === "no-speech" || code === "aborted") {
+        if (preferNativeSttRef.current && !stoppedRef.current && !speakingRef.current) {
+          setTimeout(() => { if (!stoppedRef.current && !speakingRef.current) startNativeRecognitionOnceRef.current(); }, 400);
+        }
+        return;
+      }
+      // For permission/service errors, fall back to clear message.
+      fail(`Browser speech recognition error (${code}). You can type your message below.`, "stt");
+    };
+    rec.onend = () => {
+      if (stoppedRef.current) return;
+      const text = finalText.trim();
+      if (text) {
+        void handleUserText(text);
+        return;
+      }
+      // Restart listening if we are in fallback mode.
+      if (preferNativeSttRef.current && !stoppedRef.current && !speakingRef.current && !turnInFlightRef.current) {
+        setTimeout(() => { if (!stoppedRef.current && !speakingRef.current && !turnInFlightRef.current) startNativeRecognitionOnceRef.current(); }, 350);
+      }
+    };
+    transition("listening");
+    try {
+      rec.start();
+    } catch {
+      // If native recognition can't start, fall back to recorder path.
+      preferNativeSttRef.current = false;
+      startRecordingRef.current();
+    }
+  }, [fail, handleUserText, stopRecorder, transition]);
+
+  startNativeRecognitionOnceRef.current = startNativeRecognitionOnce;
+
   const handleRecordingStop = useCallback(
     async (recorder: MediaRecorder, mime: string, ext: string) => {
       clearWatchdog();
@@ -459,6 +528,16 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         const message = cause instanceof Error ? cause.message : String(cause);
         const rateLimited = /rate limit|429|RATE_LIMITED/i.test(message);
         if (rateLimited) {
+          const Recognition = getRecognitionConstructor();
+          if (Recognition && !preferNativeSttRef.current) {
+            preferNativeSttRef.current = true;
+            clearWatchdog();
+            patchDiagnostics({ engine: "native-speech-recognition", lastError: "Cloud STT rate-limited; switched to browser speech recognition." });
+            setError("Cloud voice transcription hit its daily limit. Switched to browser speech recognition for now — you can keep speaking, or type below.");
+            transition("listening");
+            startNativeRecognitionOnceRef.current();
+            return;
+          }
           fail("Voice transcription hit today's free speech-to-text limit. You can keep chatting by typing below, or try again later / add a Groq or OpenAI key in Settings.", "stt");
         } else {
           fail(`Voice transcription failed: ${message}. You can type your message below.`, "stt");
@@ -473,6 +552,10 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     (ms: number) => {
       armWatchdog(ms, () => {
         if (stoppedRef.current) return;
+        if (preferNativeSttRef.current) {
+          startNativeRecognitionOnceRef.current();
+          return;
+        }
         if (recognitionRef.current) startRecognition();
         else startRecordingRef.current();
       });
@@ -567,6 +650,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     if (!stoppedRef.current) return false;
     setError(null);
     stoppedRef.current = false;
+    preferNativeSttRef.current = false;
     turnInFlightRef.current = false;
     patchDiagnostics({ ...INITIAL_DIAGNOSTICS, timestamp: Date.now() });
     transition("initializing");
@@ -608,17 +692,28 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     // Universal path: MediaRecorder + cloud STT in EVERY browser.
     // Native SpeechRecognition varies by browser/vendor service (it silently
     // fails on Firefox, Android and iOS). Using one cloud path guarantees
-    // identical conversation behaviour everywhere.
+    // identical conversation behaviour everywhere. We only switch to native
+    // recognition as a fallback when cloud STT is rate-limited/unavailable.
     const Constructor = getRecognitionConstructor();
-    patchDiagnostics({ engine: "media-recorder-cloud-stt", nativeRecognitionAvailable: Boolean(Constructor) });
-    startRecording();
+    if (preferNativeSttRef.current && Constructor) {
+      patchDiagnostics({ engine: "native-speech-recognition", nativeRecognitionAvailable: true });
+      startNativeRecognitionOnceRef.current();
+    } else {
+      patchDiagnostics({ engine: "media-recorder-cloud-stt", nativeRecognitionAvailable: Boolean(Constructor) });
+      startRecording();
+    }
 
     // Heartbeat: guarantees the conversation never dies silently after TTS
-    // or a failed transition. If we are idle-listening with no active recorder,
+    // or a failed transition. If we are idle-listening with no active capture,
     // restart capture immediately.
     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
     heartbeatRef.current = window.setInterval(() => {
       if (stoppedRef.current || speakingRef.current || turnInFlightRef.current || finalizingRef.current) return;
+      if (preferNativeSttRef.current) {
+        // Native recognition restarts itself via onend; only kick if nothing is active.
+        if (!recognitionRef.current) startNativeRecognitionOnceRef.current();
+        return;
+      }
       if (recorderRef.current?.state !== "recording") startRecordingRef.current();
     }, 1500);
     return true;
