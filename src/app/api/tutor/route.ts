@@ -6,6 +6,7 @@ import { DEFAULT_PROFILE, type LearnerProfile, type TranscriptMessage } from "@/
 import { todayKey } from "@/lib/utils";
 import { TASK_INSTRUCTIONS, TUTOR_SCHEMAS, type TutorTask } from "@/lib/tutor-tasks";
 import { offlineTutor } from "@/lib/offline-tutor";
+import { allowRequest, clientKey } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,13 @@ const SCHEMAS = TUTOR_SCHEMAS;
 
 function normalizeProfile(input: unknown): LearnerProfile {
   const candidate = (input ?? {}) as Partial<LearnerProfile>;
-  return { ...DEFAULT_PROFILE, ...candidate };
+  return {
+    ...DEFAULT_PROFILE,
+    ...candidate,
+    displayName: String(candidate.displayName ?? DEFAULT_PROFILE.displayName).slice(0, 80),
+    goals: Array.isArray(candidate.goals) ? candidate.goals.slice(0, 10).map(String).map(g => g.slice(0, 80)) : DEFAULT_PROFILE.goals,
+    scenarios: Array.isArray(candidate.scenarios) ? candidate.scenarios.slice(0, 10).map(String).map(s => s.slice(0, 80)) : DEFAULT_PROFILE.scenarios,
+  };
 }
 
 function sanitizeMessages(input: unknown) {
@@ -128,13 +135,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unknown tutor task." }, { status: 400 });
     }
 
+    if (!allowRequest(`tutor:${clientKey(request)}`, 180, 60_000)) {
+      return NextResponse.json({ error: "Too many requests. Try again shortly." }, { status: 429 });
+    }
+
     const apiKey = resolveOpenAIKey(request.cookies.get("aiet_key")?.value);
     const provider = activeProvider();
     const noKey = (provider === "openrouter" && !serverConfig.openrouterApiKey) || (provider === "openai" && !apiKey);
     const profile = normalizeProfile(body.profile);
     const input = task === "assess" || task === "extractVocabulary" ? sanitizeMessages(body.input) : body.input;
     if (noKey) {
-      return NextResponse.json({ result: offlineTutor(task, input), offline: true });
+      if (serverConfig.allowOfflineFallback) {
+        return NextResponse.json({ result: offlineTutor(task, input), offline: true });
+      }
+      return NextResponse.json(
+        { error: serverConfig.openrouterApiKey ? "No OpenAI key configured." : "AI provider is not configured on the server.", code: "NOT_CONFIGURED" },
+        { status: 503 },
+      );
     }
 
     const user = await getCurrentUser();
@@ -154,9 +171,16 @@ export async function POST(request: NextRequest) {
     try {
       result = provider === "openrouter" ? await askOpenRouter(task, profile, input) : await askOpenAI(task, profile, input, apiKey);
     } catch (e) {
-      // No-API / provider-failure fallback keeps the app usable.
-      console.error("Tutor provider failed, using offline fallback", e);
-      result = { ...offlineTutor(task, input), _fallback: true, _error: e instanceof Error ? e.message : String(e) };
+      const message = e instanceof Error ? e.message : String(e);
+      console.error("Tutor provider failed", task, message);
+      if (serverConfig.allowOfflineFallback) {
+        result = { ...offlineTutor(task, input), _fallback: true, _error: message };
+      } else {
+        return NextResponse.json(
+          { error: `AI tutor unavailable: ${message}`, code: "PROVIDER_UNAVAILABLE" },
+          { status: 502 },
+        );
+      }
     }
 
     if (user) {

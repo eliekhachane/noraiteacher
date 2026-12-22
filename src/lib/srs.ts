@@ -11,8 +11,9 @@ export function scheduleReview(
   let intervalDays = item.intervalDays;
 
   if (q < 3) {
+    // "Again" should keep the card due immediately for relearning today.
     repetitions = 0;
-    intervalDays = 1;
+    intervalDays = 0;
   } else {
     repetitions += 1;
     if (repetitions === 1) intervalDays = 1;

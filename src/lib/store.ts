@@ -35,13 +35,23 @@ let state: AppState | null = null;
 const listeners = new Set<() => void>();
 
 function migrate(raw: Partial<AppState>): AppState {
+  const safe = raw && typeof raw === "object" ? raw : {};
   return {
-    profile: { ...DEFAULT_PROFILE, ...(raw.profile ?? {}) },
-    conversations: raw.conversations ?? [],
-    vocabulary: raw.vocabulary ?? [],
-    progress: raw.progress ?? [],
-    usage: raw.usage ?? [],
+    profile: { ...DEFAULT_PROFILE, ...(safe.profile && typeof safe.profile === "object" ? safe.profile : {}) },
+    conversations: Array.isArray(safe.conversations) ? safe.conversations : [],
+    vocabulary: Array.isArray(safe.vocabulary) ? safe.vocabulary : [],
+    progress: Array.isArray(safe.progress) ? safe.progress : [],
+    usage: Array.isArray(safe.usage) ? safe.usage : [],
   };
+}
+
+if (typeof window !== "undefined") {
+  // Keep multiple tabs in sync and recover gracefully from corrupted storage.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    state = null;
+    listeners.forEach((listener) => listener());
+  });
 }
 
 function read(): AppState {

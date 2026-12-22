@@ -1,5 +1,8 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { serverConfig } from "@/lib/config";
+import { allowRequest, clientKey } from "@/lib/rate-limit";
+
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,6 +52,9 @@ async function transcribeWithOpenRouter(audio: Blob): Promise<{ text?: string; e
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowRequest(`stt:${clientKey(request)}`, 120, 60_000)) {
+      return NextResponse.json({ error: "Too many transcription requests. Try again shortly." }, { status: 429 });
+    }
     const form = await request.formData();
     const raw: any = form.get("audio");
     // Coerce into a Blob we can work with
@@ -56,14 +62,10 @@ export async function POST(request: NextRequest) {
     if (!audio || audio.size === 0) {
       return NextResponse.json({ error: "Missing or empty audio file." }, { status: 400 });
     }
-    // DEBUG: log audio properties
-    console.log("TRANSCRIBE DEBUG: audio size=" + audio.size + " bytes, type=" + audio.type + ", name=" + ((audio as any).name || "unnamed"));
-    // Also read first 4 bytes (header) to check format - convert Blob to ArrayBuffer first
-    const buffer = await audio.arrayBuffer();
-    const arr = new Uint8Array(buffer);
-    const header = arr.slice(0, 4);
-    const headerStr = Array.from(header).map(b => b.toString(16).padStart(2,'0')).join(' ');
-    console.log("TRANSCRIBE DEBUG: audio header bytes (first 4): " + headerStr);
+    if (audio.size > MAX_AUDIO_BYTES) {
+      return NextResponse.json({ error: "Audio file too large (max 10 MB)." }, { status: 413 });
+    }
+    console.log("Transcribe request", audio.size, "bytes,", audio.type);
 
     // Prefer Groq (free tier, fast, reliable). Fallback to OpenRouter STT.
     if (serverConfig.groqApiKey) {

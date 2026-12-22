@@ -22,6 +22,7 @@ import {
   addVocabulary,
   appendMessage,
   endConversation,
+  getState,
   recordPractice,
   recordVoiceSession,
   startConversation,
@@ -106,12 +107,14 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
       };
       const corrections = data.corrections ?? [];
       if (corrections.length === 0) return;
-      const current = state.conversations.find((item) => item.id === id);
+      // Read the fresh store after awaiting — closing over `state.conversations`
+      // would use a stale snapshot that does not include the just-appended message.
+      const current = getState().conversations.find((item) => item.id === id);
       const message = current?.messages.findLast((item) => item.role === "user" && item.text === text);
       if (message) {
         updateMessage(id, message.id, { corrections, translationAr: data.tipAr });
       }
-      const conversation = state.conversations.find((item) => item.id === id);
+      const conversation = getState().conversations.find((item) => item.id === id);
       const userTurns = conversation?.messages.filter((item) => item.role === "user").length ?? 0;
       if (userTurns > 0 && userTurns % 4 === 0) {
         const samples = conversation?.messages.slice(-8).map((item) => item.text) ?? [];
@@ -126,7 +129,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     } finally {
       setCorrecting(null);
     }
-  }, [profile, scenario, state.conversations]);
+  }, [profile, scenario]);
 
   const onAssistantFinal = useCallback((text: string) => {
     const id = conversationIdRef.current;
@@ -154,6 +157,12 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   // speech recognition for input and cloud tutor for replies (fallback path).
   const voice = provider === "openai" ? cloudVoice : speechVoice;
   const active = voice.status !== "idle" && voice.status !== "error";
+
+  // If the provider resolves to OpenAI while the local voice session is running,
+  // stop the mic session so we never leave a zombie recorder behind.
+  useEffect(() => {
+    if (provider === "openai" && speechVoice.isConnected) speechVoice.stop();
+  }, [provider, speechVoice.isConnected]);
 
   async function handleStart() {
     setNotice(null);

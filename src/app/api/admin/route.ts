@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { hasOpenAI, hasSupabase, serverConfig } from "@/lib/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+function keysMatch(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
 
 export async function GET(request: NextRequest) {
   if (!serverConfig.adminSetupKey) {
@@ -11,7 +19,7 @@ export async function GET(request: NextRequest) {
       { status: 503 },
     );
   }
-  if (request.headers.get("x-admin-key") !== serverConfig.adminSetupKey) {
+  if (!keysMatch(request.headers.get("x-admin-key") ?? "", serverConfig.adminSetupKey)) {
     return NextResponse.json({ error: "Invalid admin key." }, { status: 401 });
   }
 
@@ -28,7 +36,7 @@ export async function GET(request: NextRequest) {
       const [conversations, vocabulary, usage] = await Promise.all([
         supabase.from("conversations").select("id", { count: "exact", head: true }),
         supabase.from("vocabulary").select("id", { count: "exact", head: true }),
-        supabase.from("usage_records").select("*"),
+        supabase.from("usage_records").select("*").limit(1000),
       ]);
       stats.conversations = conversations.count ?? 0;
       stats.vocabulary = vocabulary.count ?? 0;

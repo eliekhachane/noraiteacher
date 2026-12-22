@@ -44,7 +44,7 @@ export default function SettingsPage() {
   }
 
   function submit() {
-    saveProfile(form);
+    saveProfile({ ...form, dailyGoalMinutes: Math.max(5, Math.min(180, Math.round(form.dailyGoalMinutes) || 30)) });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   }
@@ -250,7 +250,7 @@ function AuthPanel() {
   useEffect(() => {
     const client = getSupabaseBrowserClient();
     if (!client) return;
-    void client.auth.getUser().then(({ data }) => setUser(data.user));
+    void client.auth.getUser().then(({ data }) => setUser(data.user)).catch(() => undefined);
   }, []);
 
   if (!configured) {
@@ -260,15 +260,23 @@ function AuthPanel() {
   async function signIn() {
     const client = getSupabaseBrowserClient();
     if (!client) return;
-    const { error } = await client.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
-    setMessage(error ? error.message : "Check your email for a magic link.");
+    try {
+      const { error } = await client.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+      setMessage(error ? error.message : "Check your email for a magic link.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Sign-in failed.");
+    }
   }
 
   async function signOut() {
     const client = getSupabaseBrowserClient();
-    await client?.auth.signOut();
-    setUser(null);
-    setMessage("Signed out.");
+    try {
+      await client?.auth.signOut();
+      setUser(null);
+      setMessage("Signed out.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Sign-out failed.");
+    }
   }
 
   return (

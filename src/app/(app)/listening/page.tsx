@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Eye, Headphones, Loader2, Pause, Play, Sparkles } from "lucide-react";
 import { ProfileGate } from "@/components/ProfileGate";
 import { useStore } from "@/lib/store";
@@ -52,9 +52,12 @@ export default function ListeningPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
   function play() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (playing) {
+      utteranceRef.current = null;
       window.speechSynthesis.cancel();
       setPlaying(false);
       return;
@@ -63,7 +66,14 @@ export default function ListeningPage() {
     const utterance = new SpeechSynthesisUtterance(selected.text);
     utterance.lang = "en-US";
     utterance.rate = rate;
-    utterance.onend = () => setPlaying(false);
+    utteranceRef.current = utterance;
+    utterance.onend = () => {
+      if (utteranceRef.current === utterance) {
+        utteranceRef.current = null;
+        setPlaying(false);
+      }
+    };
+    utterance.onerror = utterance.onend;
     window.speechSynthesis.speak(utterance);
     setPlaying(true);
   }
@@ -96,7 +106,14 @@ export default function ListeningPage() {
             <button
               key={passage.id}
               className={cn("chip", selected.id === passage.id && "!border-brand !text-brand")}
-              onClick={() => { setSelected(passage); setQuestions(null); setReveal(false); }}
+              onClick={() => {
+                utteranceRef.current = null;
+                window.speechSynthesis.cancel();
+                setPlaying(false);
+                setSelected(passage);
+                setQuestions(null);
+                setReveal(false);
+              }}
             >
               <span className="font-bold">{passage.level}</span> {passage.title}
             </button>

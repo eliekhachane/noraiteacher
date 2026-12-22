@@ -61,6 +61,7 @@ export default function DiagnosticsPage() {
     const next = initial.map((r) => ({ ...r }));
     setResults(next);
     const commit = () => setResults([...next]);
+    try {
 
     // 1. Browser & platform
     const { browser, os } = detectBrowser();
@@ -194,8 +195,13 @@ export default function DiagnosticsPage() {
     setResult(next, "Network", navigator.onLine ? "PASS" : "FAIL", navigator.onLine ? "Online" : "Offline");
     commit();
 
-    setFinishedAt(new Date().toISOString());
-    setRunning(false);
+    } catch (cause) {
+      setResult(next, "Backend connectivity", "FAIL", cause instanceof Error ? cause.message : String(cause));
+      commit();
+    } finally {
+      setFinishedAt(new Date().toISOString());
+      setRunning(false);
+    }
   }, []);
 
   function exportReport() {
@@ -206,7 +212,7 @@ export default function DiagnosticsPage() {
       online: navigator.onLine,
       results: results.map(({ name, status, detail, latencyMs }) => ({ name, status, detail, latencyMs })),
       lastVoiceSession: liveVoice,
-      note: "This report contains no API keys, tokens, or personal data.",
+      note: "Contains no API keys or tokens. Diagnostic details include browser info and your last spoken transcript; review before sharing.",
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);

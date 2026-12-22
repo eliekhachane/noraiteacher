@@ -49,6 +49,7 @@ export type VoiceErrorCategory =
 export interface VoiceDiagnostics {
   phase: VoicePhase;
   engine: "native-speech-recognition" | "media-recorder-cloud-stt" | "none";
+  nativeRecognitionAvailable: boolean;
   ttsEngine: "browser" | "server" | "none";
   lastError: string | null;
   lastErrorCategory: VoiceErrorCategory | null;
@@ -151,7 +152,7 @@ const PHASE_TO_STATUS: Record<VoicePhase, VoiceStatus> = {
 
 // Read-only snapshot of the most recent voice session for the Diagnostic Center.
 let lastVoiceDiagnostics: VoiceDiagnostics = {
-  phase: "idle", engine: "none", ttsEngine: "none", lastError: null,
+  phase: "idle", engine: "none", nativeRecognitionAvailable: false, ttsEngine: "none", lastError: null,
   lastErrorCategory: null, lastTranscript: "", lastResponse: "",
   lastLatencyMs: null, sttAttempts: 0, retryCount: 0, timestamp: 0,
 };
@@ -162,6 +163,7 @@ export function getLastVoiceDiagnostics(): VoiceDiagnostics {
 const INITIAL_DIAGNOSTICS: VoiceDiagnostics = {
   phase: "idle",
   engine: "none",
+  nativeRecognitionAvailable: false,
   ttsEngine: "none",
   lastError: null,
   lastErrorCategory: null,
@@ -202,6 +204,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const speechDetectedRef = useRef(false);
   const noiseFloorRef = useRef(0.004);
   const recognitionRef = useRef<RecognitionInstance | null>(null);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const startRecordingRef = useRef<() => void>(() => {});
   const profileRef = useRef(profile);
   const callbacksRef = useRef(callbacks);
@@ -300,18 +303,20 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
+        ttsAudioRef.current = audio;
         let finished = false;
         const done = () => {
           if (finished) return;
           finished = true;
           clearWatchdog();
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
           URL.revokeObjectURL(url);
           finishSpeaking();
         };
         audio.onended = done;
         audio.onerror = done;
         await audio.play();
-        armWatchdog(15000, done);
+        armWatchdog(30000, done);
       } catch {
         // Audio is optional: the reply text is already visible in the transcript.
         finishSpeaking();
@@ -330,6 +335,10 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       stopRecorder(true);
       recognitionRef.current?.stop();
       window.speechSynthesis.cancel();
+      if (ttsAudioRef.current) {
+        try { ttsAudioRef.current.pause(); } catch {}
+        ttsAudioRef.current = null;
+      }
 
       const voices = typeof window !== "undefined" ? window.speechSynthesis.getVoices() : [];
       if (!voices.length) {
@@ -364,9 +373,9 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   );
 
   const handleUserText = useCallback(
-    async (text: string) => {
+    async (text: string, force = false) => {
       const trimmed = text.trim();
-      if (!trimmed || stoppedRef.current || turnInFlightRef.current) return;
+      if (!trimmed || (!force && stoppedRef.current) || turnInFlightRef.current) return;
       turnInFlightRef.current = true;
       setError(null);
       setUserPartial("");
@@ -540,6 +549,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
 
   const start = useCallback(async () => {
+    if (!stoppedRef.current) return false;
     setError(null);
     stoppedRef.current = false;
     turnInFlightRef.current = false;
@@ -585,7 +595,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     // fails on Firefox, Android and iOS). Using one cloud path guarantees
     // identical conversation behaviour everywhere.
     const Constructor = getRecognitionConstructor();
-    patchDiagnostics({ engine: Constructor ? "native-speech-recognition" : "media-recorder-cloud-stt" });
+    patchDiagnostics({ engine: "media-recorder-cloud-stt", nativeRecognitionAvailable: Boolean(Constructor) });
     startRecording();
 
     // Heartbeat: guarantees the conversation never dies silently after TTS
@@ -621,6 +631,10 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
     stopRecorder(true);
     recorderRef.current = null;
     window.speechSynthesis.cancel();
+    if (ttsAudioRef.current) {
+      try { ttsAudioRef.current.pause(); } catch {}
+      ttsAudioRef.current = null;
+    }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     void audioContextRef.current?.close().catch(() => undefined);
@@ -636,6 +650,10 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
 
   const interrupt = useCallback(() => {
     window.speechSynthesis.cancel();
+    if (ttsAudioRef.current) {
+      try { ttsAudioRef.current.pause(); } catch {}
+      ttsAudioRef.current = null;
+    }
     speakingRef.current = false;
     turnInFlightRef.current = false;
     setAssistantPartial("");
@@ -657,8 +675,9 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
 
   const sendText = useCallback(
     (text: string) => {
-      if (!text.trim() || stoppedRef.current) return false;
-      void handleUserText(text);
+      if (!text.trim()) return false;
+      // Typed chat must still work after a voice session has failed.
+      void handleUserText(text, true);
       return true;
     },
     [handleUserText],

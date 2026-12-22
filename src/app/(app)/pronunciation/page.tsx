@@ -80,7 +80,12 @@ export default function PronunciationPage() {
     recognitionRef.current = recognition;
     setListening(true);
     setError(null);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError("Speech recognition is already running. Try again in a moment.");
+    }
   }
 
   async function analyze() {

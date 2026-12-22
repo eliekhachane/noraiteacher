@@ -28,11 +28,19 @@ export const serverConfig = {
   // Free cloud STT fallback (recommended for Firefox/mobile). Get a free key: https://console.groq.com/keys
   groqApiKey: process.env.GROQ_API_KEY?.trim() ?? "",
   groqSttModel: process.env.GROQ_STT_MODEL ?? "whisper-large-v3-turbo",
+  // Explicit opt-in only: never substitute canned responses for real AI in production.
+  allowOfflineFallback: process.env.ALLOW_OFFLINE_FALLBACK?.toLowerCase() === "true",
 };
 
 /** Server key, or a browser-provided key for personal (BYOK) use. */
 export function resolveOpenAIKey(fromCookie?: string): string {
-  const candidate = fromCookie?.trim() ?? "";
+  const raw = fromCookie?.trim() ?? "";
+  let candidate = raw;
+  try {
+    candidate = decodeURIComponent(raw).trim();
+  } catch {
+    /* keep raw if not URI-encoded */
+  }
   if (candidate.startsWith("sk-") && candidate.length < 300) return candidate;
   return serverConfig.openaiApiKey;
 }

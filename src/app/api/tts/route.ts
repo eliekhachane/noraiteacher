@@ -1,11 +1,15 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { serverConfig } from "@/lib/config";
+import { allowRequest, clientKey } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!allowRequest(`tts:${clientKey(request)}`, 120, 60_000)) {
+      return NextResponse.json({ error: "Too many speech requests. Try again shortly." }, { status: 429 });
+    }
     if (!serverConfig.openrouterApiKey) {
       return NextResponse.json({ error: "OPENROUTER_API_KEY is not configured." }, { status: 503 });
     }

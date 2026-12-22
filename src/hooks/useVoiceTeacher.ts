@@ -50,10 +50,16 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
   const rafRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const assistantSpeakingRef = useRef(false);
+  const assistantPartialRef = useRef("");
+  const stopTimerRef = useRef<number | null>(null);
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
 
   const cleanup = useCallback(() => {
+    if (stopTimerRef.current !== null) {
+      window.clearTimeout(stopTimerRef.current);
+      stopTimerRef.current = null;
+    }
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     micStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -77,7 +83,9 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
     void audioContextRef.current?.close().catch(() => undefined);
     audioContextRef.current = null;
     readyRef.current = false;
+    closingRef.current = false;
     assistantSpeakingRef.current = false;
+    assistantPartialRef.current = "";
     setUserPartial("");
     setAssistantPartial("");
     setMicLevel(0);
@@ -197,6 +205,7 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
           assistantSpeakingRef.current = true;
           playRemote();
           setStatus("speaking");
+          assistantPartialRef.current += delta;
           setAssistantPartial((previous) => previous + delta);
         }
         return;
@@ -210,8 +219,9 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
           (typeof event.transcript === "string" ? event.transcript : "") ||
           (typeof event.text === "string" ? event.text : "") ||
           "";
-        const final = text.trim() || assistantPartial.trim();
+        const final = text.trim() || assistantPartialRef.current.trim();
         if (final) {
+          assistantPartialRef.current = "";
           setAssistantPartial("");
           callbacksRef.current.onAssistantFinal?.(final);
         }
@@ -232,11 +242,11 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
       // Unknown provider events are ignored on purpose - providers add events
       // over time and the UI should not break on a new event type.
     },
-    [assistantPartial, cleanup, playRemote, sendEvent],
+    [cleanup, playRemote, sendEvent],
   );
 
-  const start = useCallback(async () => {
-    if (peerRef.current || closingRef.current) return;
+  const start = useCallback(async (): Promise<boolean> => {
+    if (peerRef.current || closingRef.current) return false;
     setError(null);
     closingRef.current = false;
     setStatus("connecting");
@@ -346,11 +356,13 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
       } catch {
         /* Visualizer is optional. */
       }
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("error");
       callbacksRef.current.onError?.(cause instanceof Error ? cause.message : String(cause));
       cleanup();
+      return false;
     }
   }, [cleanup, handleEvent, micStreamRef, peerRef, playRemote, profile]);
 
@@ -360,7 +372,7 @@ export function useVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCallbac
     setStatus("ending");
     sendEvent({ type: "session.close" });
     // Keep media alive briefly so final usage can arrive, then force cleanup.
-    window.setTimeout(() => cleanup(), 2500);
+    stopTimerRef.current = window.setTimeout(() => cleanup(), 2500);
   }, [cleanup, sendEvent]);
 
   const interrupt = useCallback(() => {
