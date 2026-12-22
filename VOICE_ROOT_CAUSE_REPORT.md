@@ -121,7 +121,20 @@ Also observed: Firefox served `/sw.js` with `304`, meaning a cached service work
 | Android/iOS voice (physical) | NOT TESTED by automation — requires manual test |
 | 20-turn stress test | NOT TESTED by automation |
 
-Automated browser emulation cannot validate real microphone capture or audio playback. See the Diagnostic Center on the target device for a definitive per-component result.
+### Live browser end-to-end verification (2026-12-22)
+
+Driven in the in-app Chromium browser with a synthetic `getUserMedia` audio stream injected into `/speak`:
+
+| Run | `/api/transcribe` | `/api/tutor` (chat + correction) | `/api/tts` | UI result |
+|---|---|---|---|---|
+| Automatic turn | 200 (2733 ms) | 200 + 200 | 200 (2554 ms) | Nora's reply appeared in transcript and was spoken |
+| Manual "Send what I said" | 200 (1846 ms) | 200 + 200 | 200 (2500 ms) | Nora's reply appeared in transcript and was spoken |
+
+Diagnostic Center in the same browser: browser/platform, HTTPS, microphone API, backend, AI provider response, TTS endpoint, audio playback, network all **PASS**. Microphone permission was **NOT TESTED / FAIL (denied)** by the embedded browser's native prompt, which is why synthetic capture injection was used. No uncaught JS errors (only `/favicon.ico` 404).
+
+This confirms the full pipeline (`getUserMedia → MediaRecorder → /api/transcribe → /api/tutor → /api/tts → playback`) works end-to-end when capture is available, and the state machine never gets stuck.
+
+Automated browser emulation cannot validate real physical microphone hardware or audio output. See the Diagnostic Center on the target device for a definitive per-component result.
 
 ## 7. How to verify on a real device
 
