@@ -141,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Icon size={18} className={active ? "text-brand" : ""} />
                     <span className="flex-1">{item.label}</span>
                     {item.highlight && (
-                      <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-bold text-brand">
+                      <span className="rounded-full bg-gradient-to-r from-brand/20 to-cyanx/20 px-2 py-0.5 text-[10px] font-bold text-brand ring-1 ring-brand/20">
                         LIVE
                       </span>
                     )}

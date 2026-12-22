@@ -39,10 +39,11 @@ export default function DashboardPage() {
     <ProfileGate>
       <div className="space-y-6">
         <section className="card relative overflow-hidden p-6 sm:p-10">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-10 left-10 h-40 w-40 rounded-full bg-cyanx/15 blur-3xl" />
+          <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-10 left-10 h-44 w-44 rounded-full bg-cyanx/20 blur-3xl" />
+          <div className="pointer-events-none absolute right-1/3 top-0 h-40 w-40 rounded-full bg-pink-500/10 blur-3xl" />
           <div className="relative max-w-3xl">
-            <p className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
+            <p className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-gradient-to-r from-brand/10 via-violet-500/10 to-cyanx/10 px-3 py-1 text-xs font-bold text-brand">
               <Sparkles size={14} /> Your personal AI English teacher
             </p>
             <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">
@@ -75,8 +76,8 @@ export default function DashboardPage() {
             {MODES.map((mode) => {
               const Icon = mode.icon;
               return (
-                <Link key={mode.title} href={mode.href} className="card group flex items-center gap-4 p-5 transition hover:-translate-y-1 hover:border-brand/40">
-                  <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl ${mode.accent}`}><Icon size={24} /></div>
+                <Link key={mode.title} href={mode.href} className="card group flex items-center gap-4 p-5 transition duration-200 hover:-translate-y-1 hover:border-brand/40 hover:shadow-[0_16px_40px_-18px_rgba(99,102,241,0.45)]">
+                  <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl ${mode.accent} ring-1 ring-white/40 dark:ring-white/5`}><Icon size={24} /></div>
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-bold">{mode.title}</p>
                     <p className="text-sm text-muted">{mode.desc}</p>
