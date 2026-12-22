@@ -4,23 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowDownUp,
-  Check,
-  Languages,
   Loader2,
   Mic,
-  MicOff,
   PhoneOff,
   Repeat2,
   Send,
   Sparkles,
-  Volume2,
 } from "lucide-react";
+import { LiveTranscript } from "@/components/LiveTranscript";
 import { useVoiceTeacher, type VoiceStatus } from "@/hooks/useVoiceTeacher";
 import { useLocalVoiceTeacher } from "@/hooks/useLocalVoiceTeacher";
 import { askTutor } from "@/lib/tutor-client";
 import {
   addVocabulary,
   appendMessage,
+  deleteConversation,
   endConversation,
   getState,
   recordPractice,
@@ -76,9 +74,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const conversationIdRef = useRef<string | null>(null);
   const startedAtRef = useRef<number>(0);
   const [scenario, setScenario] = useState(profile.scenarios[0] ?? "everyday");
-  const [textInput, setTextInput] = useState("");
   const [correcting, setCorrecting] = useState<string | null>(null);
-  const [arabicByMessage, setArabicByMessage] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [provider, setProvider] = useState<"openai" | "openrouter">("openrouter");
   const [providerChecked, setProviderChecked] = useState(false);
@@ -181,14 +177,50 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     void voice.stop();
   }
 
-  async function explainArabic(messageId: string, text: string) {
-    if (arabicByMessage[messageId]) return;
-    try {
-      const data = (await askTutor("explain", profile, text)) as { answerAr?: string };
-      if (data.answerAr) setArabicByMessage((previous) => ({ ...previous, [messageId]: data.answerAr! }));
-    } catch {
-      /* ignore */
+  function handleSendText(text: string) {
+    if (!conversationIdRef.current) {
+      const id = startConversation(scenario);
+      conversationIdRef.current = id;
+      startedAtRef.current = Date.now();
     }
+    const id = conversationIdRef.current;
+    if (provider === "openai" && !active) {
+      setNotice("For OpenAI Realtime voice, press Start first. You can also keep typing here.");
+    }
+    if (!voice.sendText(text)) {
+      // Typed chat always works, even when the voice session is idle or failed.
+      void (async () => {
+        appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
+        try {
+          const reply = (await askTutor("chat", profile, text)) as { answerEn?: string };
+          const answer = reply.answerEn ?? "";
+          if (answer) {
+            appendMessage(id, { id: uid(), role: "assistant", text: answer, timestamp: Date.now(), scenario });
+            try {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(answer);
+              u.lang = "en-US";
+              u.rate = profile.speakingRate;
+              window.speechSynthesis.speak(u);
+            } catch {}
+          }
+        } catch (cause) {
+          setNotice(cause instanceof Error ? cause.message : "Could not get a reply.");
+        }
+      })();
+      return;
+    }
+    if (provider === "openai") {
+      appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
+    }
+  }
+
+  function handleClearTranscript() {
+    if (conversationIdRef.current) {
+      deleteConversation(conversationIdRef.current);
+      conversationIdRef.current = null;
+    }
+    setNotice(null);
   }
 
   const messages = conversationIdRef.current
@@ -329,114 +361,14 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
         )}
       </section>
 
-      <section className="card flex min-h-[520px] flex-col p-5 sm:p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-bold">Live transcript</h2>
-            <p className="text-xs text-muted">Saved to your learning history</p>
-          </div>
-          <Volume2 size={18} className="text-muted" />
-        </div>
-
-        <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1" style={{ maxHeight: "60vh" }}>
-          {messages.length === 0 && !active && (
-            <div className="grid h-full place-items-center text-center">
-              <div>
-                <MicOff size={28} className="mx-auto text-muted" />
-                <p className="mt-3 text-sm font-medium">No conversation yet</p>
-                <p className="mt-1 text-xs text-muted">Your words and Nora&apos;s replies appear here.</p>
-              </div>
-            </div>
-          )}
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn(
-                "rounded-2xl border p-3 text-sm",
-                message.role === "user" ? "ml-8 border-brand/25 bg-brand/10" : "mr-8 border-cyanx/25 bg-cyanx/10",
-              )}
-            >
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
-                {message.role === "user" ? "You" : "Nora"}
-              </p>
-              <p className="leading-relaxed">{message.text}</p>
-              {message.corrections && message.corrections.length > 0 && (
-                <div className="mt-3 space-y-2 rounded-xl border border-warning/25 bg-warning/10 p-3">
-                  {message.corrections.map((correction, index) => (
-                    <div key={index} className="text-xs">
-                      <p className="line-through text-muted">{correction.original}</p>
-                      <p className="font-semibold text-success">→ {correction.corrected}</p>
-                      <p className="mt-0.5 text-muted">{correction.explanationEn}</p>
-                      {correction.explanationAr && <p className="mt-0.5 text-muted" dir="rtl">{correction.explanationAr}</p>}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {message.role === "assistant" && (
-                <div className="mt-2">
-                  {arabicByMessage[message.id] ? (
-                    <p className="text-xs text-muted" dir="rtl">{arabicByMessage[message.id]}</p>
-                  ) : (
-                    <button className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand" onClick={() => void explainArabic(message.id, message.text)}>
-                      <Languages size={13} /> Arabic explanation
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-          {correcting && (
-            <p className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Checking your grammar...</p>
-          )}
-        </div>
-
-        <form
-          className="mt-4 flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = textInput.trim();
-            if (!text) return;
-            if (!conversationIdRef.current) {
-              const id = startConversation(scenario);
-              conversationIdRef.current = id;
-              startedAtRef.current = Date.now();
-            }
-            // Ensure cloud voice session is active for OpenAI realtime path.
-            if (provider === "openai" && !active) {
-              setNotice("For OpenAI Realtime voice, press Start first. Or switch to text mode by using the chat below after starting.");
-            }
-            if (!voice.sendText(text)) {
-              // Fallback: handle typed chat directly via cloud tutor.
-              void (async () => {
-                const id = conversationIdRef.current!;
-                appendMessage(id, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
-                try {
-                  const reply = (await askTutor("chat", profile, text)) as { answerEn?: string };
-                  const answer = reply.answerEn ?? "";
-                  if (answer) {
-                    appendMessage(id, { id: uid(), role: "assistant", text: answer, timestamp: Date.now(), scenario });
-                    try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(answer); u.lang = "en-US"; u.rate = profile.speakingRate; window.speechSynthesis.speak(u); } catch {}
-                  }
-                } catch (e) {
-                  setNotice(e instanceof Error ? e.message : "Could not get a reply.");
-                }
-              })();
-              setTextInput("");
-              return;
-            }
-            if (provider === "openai") {
-              appendMessage(conversationIdRef.current!, { id: uid(), role: "user", text, timestamp: Date.now(), scenario });
-            }
-            setTextInput("");
-          }}
-        >
-          <input className="input" placeholder="Or type a message..." value={textInput} onChange={(event) => setTextInput(event.target.value)} />
-          <button className="btn btn-primary !px-3" type="submit" aria-label="Send text message"><Send size={16} /></button>
-        </form>
-        {state.profile.correctionMode === "gentle" && (
-          <p className="mt-2 flex items-center gap-1 text-[11px] text-muted"><Check size={12} /> Gentle correction mode is active.</p>
-        )}
-      </section>
+      <LiveTranscript
+        messages={messages}
+        thinking={Boolean(correcting) || voice.status === "thinking"}
+        profile={profile}
+        speakingRate={profile.speakingRate}
+        onSend={handleSendText}
+        onClear={handleClearTranscript}
+      />
     </div>
   );
 }
