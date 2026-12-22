@@ -76,6 +76,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [scenario, setScenario] = useState(profile.scenarios[0] ?? "everyday");
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [transcriptVersion, setTranscriptVersion] = useState(0);
   const [provider, setProvider] = useState<"openai" | "openrouter">("openrouter");
   const [providerChecked, setProviderChecked] = useState(false);
 
@@ -219,10 +220,13 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
     if (conversationIdRef.current) {
       deleteConversation(conversationIdRef.current);
       conversationIdRef.current = null;
+      // Ref changes alone do not re-render; force the transcript to recompute.
+      setTranscriptVersion((v) => v + 1);
     }
     setNotice(null);
   }
 
+  void transcriptVersion; // forces recomputation after clearing the transcript
   const messages = conversationIdRef.current
     ? state.conversations.find((item) => item.id === conversationIdRef.current)?.messages ?? []
     : [];
