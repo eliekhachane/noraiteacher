@@ -114,11 +114,10 @@ async function transcribeBlob(blob: Blob, _ext: string, _mimeType?: string): Pro
   // FREE local-first STT: run Whisper in-browser (WASM/WebGPU) via Transformers.js.
   // No paid API, no cloud transcription credits.
   if (!canUseLocalStt()) {
-    throw new Error("Local speech recognition is not supported in this browser (WebAssembly unavailable).");
+    throw new Error('Local speech recognition is not supported in this browser (WebAssembly unavailable).');
   }
-  const timeout = new Promise<string>((_, reject) => setTimeout(() => reject(new Error("Local speech model is still loading or unavailable on this device.")), 12000));
-  const text = await Promise.race([transcribeLocal(blob), timeout]);
-  return (text || "").trim();
+  const text = await transcribeLocal(blob);
+  return (text || '').trim();
 }
 
 const PHASE_TO_STATUS: Record<VoicePhase, VoiceStatus> = {
@@ -285,12 +284,38 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const playServerTts = useCallback(
-    async (_text: string) => {
-      // No paid/cloud TTS. Browser SpeechSynthesis is the free path.
-      patchDiagnostics({ ttsEngine: "none" });
-      finishSpeaking();
+    async (text: string) => {
+      patchDiagnostics({ ttsEngine: "server" });
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice: profileRef.current.voice }),
+        });
+        if (!res.ok) throw new Error(`TTS unavailable (${res.status})`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        ttsAudioRef.current = audio;
+        let finished = false;
+        const done = () => {
+          if (finished) return;
+          finished = true;
+          clearWatchdog();
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          URL.revokeObjectURL(url);
+          finishSpeaking();
+        };
+        audio.onended = done;
+        audio.onerror = done;
+        await audio.play();
+        armWatchdog(30000, done);
+      } catch {
+        // Audio is optional: the reply text is already visible in the transcript.
+        finishSpeaking();
+      }
     },
-    [finishSpeaking, patchDiagnostics],
+    [armWatchdog, clearWatchdog, finishSpeaking, patchDiagnostics],
   );
 
   const speak = useCallback(
@@ -308,42 +333,36 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
         ttsAudioRef.current = null;
       }
 
-      const hasTts = typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-      if (!hasTts) {
-        patchDiagnostics({ ttsEngine: "none" });
-        finishSpeaking();
+      const voices = typeof window !== "undefined" ? window.speechSynthesis.getVoices() : [];
+      if (!voices.length) {
+        // Firefox often has no installed voices — use server-generated audio.
+        void playServerTts(text);
         return;
       }
 
       patchDiagnostics({ ttsEngine: "browser" });
       transition("speaking");
       let finished = false;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = language.startsWith("ar") ? "ar-SA" : "en-US";
+      utterance.rate = profileRef.current.speakingRate;
       const done = () => {
         if (finished) return;
         finished = true;
-        clearWatchdog();
         finishSpeaking();
       };
-      try {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = language.startsWith("ar") ? "ar-SA" : "en-US";
-        utterance.rate = profileRef.current.speakingRate;
-        utterance.onend = done;
-        utterance.onerror = done;
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        done();
-        return;
-      }
-      // Never get stuck if browser TTS silently fails.
-      armWatchdog(15000, () => {
+      utterance.onend = done;
+      utterance.onerror = done;
+      window.speechSynthesis.speak(utterance);
+      // Firefox may never fire onend when no voice is installed. Never get stuck.
+      armWatchdog(8000, () => {
         if (finished) return;
         finished = true;
-        try { window.speechSynthesis.cancel(); } catch {}
-        finishSpeaking();
+        window.speechSynthesis.cancel();
+        void playServerTts(text);
       });
     },
-    [armWatchdog, clearWatchdog, finishSpeaking, language, patchDiagnostics, stopRecorder, transition],
+    [armWatchdog, finishSpeaking, language, patchDiagnostics, playServerTts, stopRecorder, transition],
   );
 
   const handleUserText = useCallback(
@@ -484,21 +503,20 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         const rateLimited = /rate limit|429|RATE_LIMITED/i.test(message);
-        const localUnavailable = /not supported|WebAssembly|WebGPU|unsupported|failed to fetch|network|load|download/i.test(message);
-        const Recognition = getRecognitionConstructor();
-        if ((rateLimited || localUnavailable) && Recognition && !preferNativeSttRef.current) {
-          preferNativeSttRef.current = true;
-          clearWatchdog();
-          patchDiagnostics({ engine: "native-speech-recognition", lastError: `Local STT unavailable; switched to browser speech recognition fallback. ${message}` });
-          setError("Local speech model is unavailable on this device right now. Using free browser speech recognition fallback — you can keep speaking, or type below.");
-          transition("listening");
-          startNativeRecognitionOnceRef.current();
-          return;
-        }
         if (rateLimited) {
-          fail("Speech recognition is temporarily unavailable. You can keep chatting by typing below.", "stt");
+          const Recognition = getRecognitionConstructor();
+          if (Recognition && !preferNativeSttRef.current) {
+            preferNativeSttRef.current = true;
+            clearWatchdog();
+            patchDiagnostics({ engine: "native-speech-recognition", lastError: "Local STT unavailable; switched to browser speech recognition fallback." });
+            setError("Local speech recognition was unavailable. Switched to browser speech recognition fallback for now — you can keep speaking, or type below.");
+            transition("listening");
+            startNativeRecognitionOnceRef.current();
+            return;
+          }
+          fail("Voice transcription hit today's free speech-to-text limit. You can keep chatting by typing below, or try again later / add a Groq or OpenAI key in Settings.", "stt");
         } else {
-          fail(`Speech recognition failed: ${message}. You can type your message below.`, "stt");
+          fail(`Voice transcription failed: ${message}. You can type your message below.`, "stt");
         }
       }
     },

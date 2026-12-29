@@ -36,13 +36,6 @@ function sanitize(task: TutorTask, input: unknown): unknown {
     .slice(-40);
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms/1000)}s`)), ms);
-    promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-  });
-}
-
 /** Single entry point for tutor features. Default: FREE local in-browser AI (WebLLM/WebGPU).
  *  Fallback: FREE rule-based offline tutor. No paid cloud API calls. */
 export async function askTutor(
@@ -60,14 +53,10 @@ export async function askTutor(
   // Local WebLLM path (free, on-device).
   if (isWebGpuAvailable()) {
     try {
-      // If the local model isn't ready yet, don't block the conversation for long.
-      const progress = getLocalAiProgress();
-      const timeoutMs = progress.status === "ready" ? 30000 : 8000;
-      return await withTimeout(askLocalTutor(task, profile, clean), timeoutMs, "Local AI");
+      return await askLocalTutor(task, profile, clean);
     } catch (err) {
-      console.warn("Local AI unavailable/slow, falling back to offline tutor:", err);
-      // Keep loading in background for next turn, but answer now with free fallback (no cloud).
-      void initLocalAi().catch(() => {});
+      console.warn("Local AI failed, falling back to offline tutor:", err);
+      // Explicit free fallback (no cloud). Keep the app usable.
       const fallback = offlineTutor(task, clean) as unknown as Record<string, unknown>;
       return { ...fallback, _localFallback: true, _localError: err instanceof Error ? err.message : String(err) };
     }

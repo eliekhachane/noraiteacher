@@ -84,16 +84,6 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
   const [providerChecked, setProviderChecked] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [suggestion, setSuggestion] = useState<string | null>(null);
-  const [localAiStatus, setLocalAiStatus] = useState<{status:string;message:string;progress:number}>({status:"idle",message:"Local AI not loaded yet.",progress:0});
-  const [localSttStatus, setLocalSttStatus] = useState<{status:string;message:string;progress:number}>({status:"idle",message:"Local speech model not loaded yet.",progress:0});
-
-  useEffect(() => {
-    let offAi: (() => void) | undefined;
-    let offStt: (() => void) | undefined;
-    void import("@/lib/local-ai").then((m) => { offAi = m.onLocalAiProgress((p) => setLocalAiStatus({ status: p.status, message: p.message, progress: p.progress })); }).catch(() => {});
-    void import("@/lib/local-stt").then((m) => { offStt = m.onLocalSttProgress((p) => setLocalSttStatus({ status: p.status, message: p.message, progress: p.progress })); }).catch(() => {});
-    return () => { offAi?.(); offStt?.(); };
-  }, []);
 
   useEffect(() => {
     void fetch("/api/health")
@@ -409,23 +399,6 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             <p className="mt-2 text-[11px] text-muted">Nora listens and thinks on your device (free, no AI credits). The first time, speech/AI models may download and be cached for offline-like reuse. Speak, then pause briefly. You can always type below.</p>
           </div>
         )}
-
-        <div className="relative mt-5 rounded-2xl border border-border bg-surface2/50 p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted">Free local AI status</p>
-          <div className="mt-2 space-y-2 text-xs">
-            <div>
-              <div className="flex items-center justify-between gap-3"><span className="font-semibold">AI tutor</span><span className="text-muted">{localAiStatus.status}</span></div>
-              <p className="mt-0.5 text-muted">{localAiStatus.message}</p>
-              {localAiStatus.status === "loading" && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-brand" style={{width: `${Math.round(localAiStatus.progress*100)}%`}} /></div>}
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-3"><span className="font-semibold">Speech recognition</span><span className="text-muted">{localSttStatus.status}</span></div>
-              <p className="mt-0.5 text-muted">{localSttStatus.message}</p>
-              {localSttStatus.status === "loading" && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-cyanx" style={{width: `${Math.round(localSttStatus.progress*100)}%`}} /></div>}
-            </div>
-            <p className="text-[11px] text-muted">No paid API. Models download once and are cached by your browser.</p>
-          </div>
-        </div>
 
         {(voice.userPartial || voice.assistantPartial) && (
           <div className="relative mt-5 space-y-3 rounded-2xl border border-border bg-surface2/60 p-4">
