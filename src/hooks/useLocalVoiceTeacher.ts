@@ -503,20 +503,21 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         const rateLimited = /rate limit|429|RATE_LIMITED/i.test(message);
+        const localUnavailable = /not supported|WebAssembly|WebGPU|unsupported|failed to fetch|network|load|download/i.test(message);
+        const Recognition = getRecognitionConstructor();
+        if ((rateLimited || localUnavailable) && Recognition && !preferNativeSttRef.current) {
+          preferNativeSttRef.current = true;
+          clearWatchdog();
+          patchDiagnostics({ engine: "native-speech-recognition", lastError: `Local STT unavailable; switched to browser speech recognition fallback. ${message}` });
+          setError("Local speech model is unavailable on this device right now. Using free browser speech recognition fallback — you can keep speaking, or type below.");
+          transition("listening");
+          startNativeRecognitionOnceRef.current();
+          return;
+        }
         if (rateLimited) {
-          const Recognition = getRecognitionConstructor();
-          if (Recognition && !preferNativeSttRef.current) {
-            preferNativeSttRef.current = true;
-            clearWatchdog();
-            patchDiagnostics({ engine: "native-speech-recognition", lastError: "Local STT unavailable; switched to browser speech recognition fallback." });
-            setError("Local speech recognition was unavailable. Switched to browser speech recognition fallback for now — you can keep speaking, or type below.");
-            transition("listening");
-            startNativeRecognitionOnceRef.current();
-            return;
-          }
-          fail("Voice transcription hit today's free speech-to-text limit. You can keep chatting by typing below, or try again later / add a Groq or OpenAI key in Settings.", "stt");
+          fail("Speech recognition is temporarily unavailable. You can keep chatting by typing below.", "stt");
         } else {
-          fail(`Voice transcription failed: ${message}. You can type your message below.`, "stt");
+          fail(`Speech recognition failed: ${message}. You can type your message below.`, "stt");
         }
       }
     },
