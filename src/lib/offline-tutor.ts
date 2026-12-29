@@ -3,7 +3,7 @@
   const lower = text.toLowerCase();
   if (task === "chat") {
     return {
-      answerEn: "I can still help you practice. Try telling me about your day, your job, or a topic you like. (Connect a free AI key in Settings for full smart replies.)",
+      answerEn: "I can still help you practice. Try telling me about your day, your job, or a topic you like. (Local AI model is loading or unavailable on this device — full smart replies will work when the local model is ready.)",
       answerAr: "يمكنني مساعدتك في التدريب الآن. جرّب أن تتحدث عن يومك أو عملك. (أضف مفتاح AI مجاني من الإعدادات للحصول على ردود ذكية كاملة.)",
       keyVocabulary: ["practice", "describe", "improve"],
       followUp: "What would you like to talk about today?"
