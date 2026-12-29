@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LearnerProfile } from "@/lib/types";
 import type { VoiceCallbacks, VoiceStatus } from "./useVoiceTeacher";
 import { askTutor } from "@/lib/tutor-client";
+import { canUseLocalStt, transcribeLocal } from "@/lib/local-stt";
 
 /**
  * Provider-independent conversational voice controller.
@@ -48,7 +49,7 @@ export type VoiceErrorCategory =
 
 export interface VoiceDiagnostics {
   phase: VoicePhase;
-  engine: "native-speech-recognition" | "media-recorder-cloud-stt" | "none";
+  engine: "native-speech-recognition" | "media-recorder-local-stt" | "none";
   nativeRecognitionAvailable: boolean;
   ttsEngine: "browser" | "server" | "none";
   lastError: string | null;
@@ -109,39 +110,14 @@ function extensionFromMime(mime: string, fallback: string): string {
   return fallback || "webm";
 }
 
-async function transcribeBlob(blob: Blob, ext: string, mimeType?: string): Promise<string> {
-  const determinedExt = mimeType ? extensionFromMime(mimeType, ext) : ext || "webm";
-  const form = new FormData();
-  form.append("audio", blob, `audio.${determinedExt}`);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
-  try {
-    const res = await fetch("/api/transcribe", { method: "POST", body: form, signal: controller.signal });
-    const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
-    if (!res.ok) {
-      const err = new Error(data.error || `Transcription failed (${res.status})`) as Error & { status?: number; code?: string };
-      err.status = res.status;
-      err.code = data.code;
-      throw err;
-    }
-    const text = (data.text || "").trim();
-    if (text) return text;
-    // Some phone mics need a moment to settle. Retry once with a fresh FormData.
-    await new Promise((r) => setTimeout(r, 600));
-    const retry = new FormData();
-    retry.append("audio", blob, `audio.${determinedExt}`);
-    const res2 = await fetch("/api/transcribe", { method: "POST", body: retry, signal: controller.signal });
-    const data2 = (await res2.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
-    if (!res2.ok) {
-      const err = new Error(data2.error || `Transcription failed (${res2.status})`) as Error & { status?: number; code?: string };
-      err.status = res2.status;
-      err.code = data2.code;
-      throw err;
-    }
-    return (data2.text || "").trim();
-  } finally {
-    clearTimeout(timer);
+async function transcribeBlob(blob: Blob, _ext: string, _mimeType?: string): Promise<string> {
+  // FREE local-first STT: run Whisper in-browser (WASM/WebGPU) via Transformers.js.
+  // No paid API, no cloud transcription credits.
+  if (!canUseLocalStt()) {
+    throw new Error('Local speech recognition is not supported in this browser (WebAssembly unavailable).');
   }
+  const text = await transcribeLocal(blob);
+  return (text || '').trim();
 }
 
 const PHASE_TO_STATUS: Record<VoicePhase, VoiceStatus> = {
@@ -532,8 +508,8 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
           if (Recognition && !preferNativeSttRef.current) {
             preferNativeSttRef.current = true;
             clearWatchdog();
-            patchDiagnostics({ engine: "native-speech-recognition", lastError: "Cloud STT rate-limited; switched to browser speech recognition." });
-            setError("Cloud voice transcription hit its daily limit. Switched to browser speech recognition for now — you can keep speaking, or type below.");
+            patchDiagnostics({ engine: "native-speech-recognition", lastError: "Local STT unavailable; switched to browser speech recognition fallback." });
+            setError("Local speech recognition was unavailable. Switched to browser speech recognition fallback for now — you can keep speaking, or type below.");
             transition("listening");
             startNativeRecognitionOnceRef.current();
             return;
@@ -699,7 +675,7 @@ export function useLocalVoiceTeacher(profile: LearnerProfile, callbacks: VoiceCa
       patchDiagnostics({ engine: "native-speech-recognition", nativeRecognitionAvailable: true });
       startNativeRecognitionOnceRef.current();
     } else {
-      patchDiagnostics({ engine: "media-recorder-cloud-stt", nativeRecognitionAvailable: Boolean(Constructor) });
+      patchDiagnostics({ engine: "media-recorder-local-stt", nativeRecognitionAvailable: Boolean(Constructor) });
       startRecording();
     }
 

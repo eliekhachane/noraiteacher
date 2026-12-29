@@ -2,18 +2,28 @@
 
 import type { TutorTask } from "./tutor-tasks";
 import type { LearnerProfile, TranscriptMessage } from "./types";
+import { askLocalTutor, isWebGpuAvailable, initLocalAi, getLocalAiProgress } from "./local-ai";
+import { offlineTutor } from "./offline-tutor";
+
+export type AiMode = "local" | "offline";
+const MODE_KEY = "nora_ai_mode";
+
+export function getAiMode(): AiMode {
+  if (typeof window === "undefined") return "local";
+  const v = window.localStorage.getItem(MODE_KEY);
+  return v === "offline" ? "offline" : "local";
+}
+
+export function setAiMode(mode: AiMode) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(MODE_KEY, mode);
+}
 
 let cachedProvider: string | null = null;
-
 export async function getProvider(): Promise<string> {
+  // Local-first: no paid cloud provider by default.
   if (cachedProvider) return cachedProvider;
-  try {
-    const response = await fetch("/api/health");
-    const data = (await response.json()) as { features?: { provider?: string } };
-    cachedProvider = data.features?.provider ?? "openrouter";
-  } catch {
-    cachedProvider = "openrouter";
-  }
+  cachedProvider = getAiMode() === "offline" ? "offline" : (isWebGpuAvailable() ? "local-webllm" : "offline-fallback");
   return cachedProvider;
 }
 
@@ -26,27 +36,33 @@ function sanitize(task: TutorTask, input: unknown): unknown {
     .slice(-40);
 }
 
-async function serverTutor(
-  task: TutorTask,
-  profile: LearnerProfile,
-  input: unknown,
-): Promise<Record<string, unknown>> {
-  const response = await fetch("/api/tutor", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task, profile, input }),
-  });
-  const data = (await response.json()) as { result?: Record<string, unknown>; error?: string };
-  if (!response.ok) throw new Error(data.error ?? "AI tutor unavailable");
-  if (!data.result) throw new Error("The AI tutor returned no result.");
-  return data.result;
-}
-
-/** Single entry point for every tutor UI feature. All AI calls go through server routes. */
+/** Single entry point for tutor features. Default: FREE local in-browser AI (WebLLM/WebGPU).
+ *  Fallback: FREE rule-based offline tutor. No paid cloud API calls. */
 export async function askTutor(
   task: TutorTask,
   profile: LearnerProfile,
   input: unknown,
 ): Promise<Record<string, unknown>> {
-  return serverTutor(task, profile, sanitize(task, input));
+  const clean = sanitize(task, input);
+  const mode = getAiMode();
+
+  if (mode === "offline") {
+    return offlineTutor(task, clean) as unknown as Record<string, unknown>;
+  }
+
+  // Local WebLLM path (free, on-device).
+  if (isWebGpuAvailable()) {
+    try {
+      return await askLocalTutor(task, profile, clean);
+    } catch (err) {
+      console.warn("Local AI failed, falling back to offline tutor:", err);
+      // Explicit free fallback (no cloud). Keep the app usable.
+      const fallback = offlineTutor(task, clean) as unknown as Record<string, unknown>;
+      return { ...fallback, _localFallback: true, _localError: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // No WebGPU: free offline fallback (no paid cloud API).
+  const fallback = offlineTutor(task, clean) as unknown as Record<string, unknown>;
+  return { ...fallback, _localFallback: true, _localError: "WebGPU not available; using free offline fallback." };
 }

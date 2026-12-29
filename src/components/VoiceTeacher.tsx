@@ -168,6 +168,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
 
   async function handleStart() {
     setNotice(null);
+    // Preload free local models (on-device). No paid APIs.
+    void import("@/lib/local-ai").then((m) => m.initLocalAi()).catch(() => {});
+    void import("@/lib/local-stt").then((m) => m.initLocalStt()).catch(() => {});
     const id = startConversation(scenario);
     conversationIdRef.current = id;
     startedAtRef.current = Date.now();
@@ -279,11 +282,9 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
             <div>
               <p className="text-base font-bold">Nora — AI English Teacher</p>
               <p className="text-xs text-muted">Available 24/7 · remembers your progress</p>
-              {providerChecked && (
-                <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-brand">
-                  {provider === "openai" ? "OpenAI Realtime voice" : "Cloud tutor · browser speech input"}
-                </p>
-              )}
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-brand">
+                Free local AI · on-device speech
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -395,7 +396,7 @@ export function VoiceTeacher({ profile }: { profile: LearnerProfile }) {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">Nora records your voice and transcribes it with cloud speech-to-text on every browser. Speak, then pause for about a second. You can always type below.</p>
+            <p className="mt-2 text-[11px] text-muted">Nora listens and thinks on your device (free, no AI credits). The first time, speech/AI models may download and be cached for offline-like reuse. Speak, then pause briefly. You can always type below.</p>
           </div>
         )}
 
